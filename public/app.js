@@ -20,6 +20,19 @@ function apiUrl(path) {
   return API_BASE ? `${API_BASE}${path}` : path;
 }
 
+async function safeFetch(url, options = {}, timeoutMs = 3500) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { ...options, signal: controller.signal });
+    clearTimeout(timer);
+    return res;
+  } catch (err) {
+    clearTimeout(timer);
+    throw err;
+  }
+}
+
 let currentPath = 'INDEX.md';
 let currentContent = '';
 let isDirty = false;
@@ -58,14 +71,17 @@ function showToast(msg, type = 'success') {
 // 1. Initialize Server Status & QR Info
 async function initStatus() {
   try {
-    const res = await fetch(apiUrl('/api/status'));
+    const res = await safeFetch(apiUrl('/api/status'));
     const data = await res.json();
     serverInfo = data;
-    document.getElementById('badgeIp').textContent = data.primaryIp;
-    document.getElementById('qrCodeImg').src = data.qrCodeDataUrl;
-    document.getElementById('qrUrlText').textContent = data.mobileUrl;
+    const badgeIp = document.getElementById('badgeIp');
+    if (badgeIp) badgeIp.textContent = data.primaryIp;
+    const qrImg = document.getElementById('qrCodeImg');
+    if (qrImg) qrImg.src = data.qrCodeDataUrl;
+    const qrText = document.getElementById('qrUrlText');
+    if (qrText) qrText.textContent = data.mobileUrl;
   } catch (err) {
-    console.error('Failed to fetch status:', err);
+    console.warn('Failed to fetch status:', err.message);
   }
 }
 
@@ -144,7 +160,7 @@ function renderTreeNode(node, query = '') {
 
 async function loadTree(query = '') {
   try {
-    const res = await fetch(apiUrl('/api/tree'));
+    const res = await safeFetch(apiUrl('/api/tree'));
     const data = await res.json();
     if (data.success) {
       treeData = data.tree;
@@ -155,21 +171,21 @@ async function loadTree(query = '') {
       }
     }
   } catch (err) {
-    console.error('Failed to load tree:', err);
+    console.warn('Failed to load tree:', err.message);
   }
 }
 
 // 3. Load & Render File
 async function loadFile(relPath) {
   if (isDirty) {
-    if (!confirm('褰撳墠鏂囨。鏈夋湭淇濆瓨鐨勪慨鏀癸紝纭畾瑕佸垏鎹㈠悧锛?)) return;
+    if (!confirm('当前文档有未保存的修改，确定要切换吗？')) return;
   }
 
   try {
-    const res = await fetch(apiUrl(`/api/file?path=${encodeURIComponent(relPath)}`));
+    const res = await safeFetch(apiUrl(`/api/file?path=${encodeURIComponent(relPath)}`));
     const data = await res.json();
     if (!data.success) {
-      showToast(data.error || '鏃犳硶璇诲彇鏂囦欢', 'error');
+      showToast(data.error || '无法读取文件', 'error');
       return;
     }
 
@@ -319,29 +335,34 @@ function setViewMode(mode) {
 function setMobileView(view) {
   document.querySelectorAll('.mobile-nav-item').forEach(item => item.classList.remove('active'));
   editorPane.classList.remove('mobile-active');
-  previewPane.classList.remove('mobile-active');
+  previewPane.classList.remove('mobile-hidden');
 
   if (view === 'tree') {
-    document.getElementById('mNavTree').classList.add('active');
+    const el = document.getElementById('mNavTree');
+    if (el) el.classList.add('active');
     sidebar.classList.add('open');
     sidebarBackdrop.classList.add('open');
   } else if (view === 'edit') {
-    document.getElementById('mNavEdit').classList.add('active');
+    const el = document.getElementById('mNavEdit');
+    if (el) el.classList.add('active');
     closeMobileSidebar();
     editorPane.classList.add('mobile-active');
+    previewPane.classList.add('mobile-hidden');
   } else if (view === 'preview') {
-    document.getElementById('mNavPreview').classList.add('active');
+    const el = document.getElementById('mNavPreview');
+    if (el) el.classList.add('active');
     closeMobileSidebar();
     updatePreview();
-    previewPane.classList.add('mobile-active');
   } else if (view === 'ai') {
-    document.getElementById('mNavAi').classList.add('active');
+    const el = document.getElementById('mNavAi');
+    if (el) el.classList.add('active');
     closeMobileSidebar();
     openAiBridgeModal();
-  } else if (view === 'qr') {
-    document.getElementById('mNavQr').classList.add('active');
+  } else if (view === 'setting') {
+    const el = document.getElementById('mNavSetting');
+    if (el) el.classList.add('active');
     closeMobileSidebar();
-    openModal('qrModal');
+    openServerConfigModal();
   }
 }
 
@@ -695,11 +716,16 @@ function setupModals() {
   });
 
   // Mobile Bottom Nav
-  document.getElementById('mNavTree').onclick = () => setMobileView('tree');
-  document.getElementById('mNavEdit').onclick = () => setMobileView('edit');
-  document.getElementById('mNavPreview').onclick = () => setMobileView('preview');
-  document.getElementById('mNavAi').onclick = () => setMobileView('ai');
-  document.getElementById('mNavInstall').onclick = () => openModal('installGuideModal');
+  const mNavTree = document.getElementById('mNavTree');
+  if (mNavTree) mNavTree.onclick = () => setMobileView('tree');
+  const mNavEdit = document.getElementById('mNavEdit');
+  if (mNavEdit) mNavEdit.onclick = () => setMobileView('edit');
+  const mNavPreview = document.getElementById('mNavPreview');
+  if (mNavPreview) mNavPreview.onclick = () => setMobileView('preview');
+  const mNavAi = document.getElementById('mNavAi');
+  if (mNavAi) mNavAi.onclick = () => setMobileView('ai');
+  const mNavSetting = document.getElementById('mNavSetting');
+  if (mNavSetting) mNavSetting.onclick = () => setMobileView('setting');
   sidebarBackdrop.onclick = closeMobileSidebar;
 
   // Install Guide & Trigger

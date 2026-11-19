@@ -890,12 +890,12 @@ body {
   }
 
   .preview-pane {
-    display: none;
+    display: block;
     padding: 20px 16px;
   }
 
-  .preview-pane.mobile-active {
-    display: block;
+  .preview-pane.mobile-hidden {
+    display: none;
   }
 
   .view-mode-toggle {
