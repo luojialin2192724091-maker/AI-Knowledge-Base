@@ -1,0 +1,14 @@
+version: '3.8'
+
+services:
+  ai-knowledge-server:
+    build: .
+    container_name: ai-knowledge-server
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    volumes:
+      # Mount knowledge base folder to host for persistent notes, PDFs and images
+      - ./knowledge_base:/app/knowledge_base
+    environment:
+      - PORT=3000

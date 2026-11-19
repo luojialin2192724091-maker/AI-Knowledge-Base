@@ -1,0 +1,20 @@
+{
+  "appId": "com.aiknowledge.app",
+  "appName": "AI通用知识库",
+  "webDir": "public",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "http",
+    "cleartext": true,
+    "allowNavigation": ["*"]
+  },
+  "plugins": {
+    "StatusBar": {
+      "style": "DARK",
+      "backgroundColor": "#111827"
+    }
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}

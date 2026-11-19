@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>AI 通用资料库 | 跨端知识管理</title>
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" type="image/x-icon" href="/favicon.ico">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <meta name="theme-color" content="#111827">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="AI知识库">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="stylesheet" href="/style.css">
+  <!-- Local Offline Markdown Parser -->
+  <script src="/vendor/marked.min.js"></script>
+</head>
+<body>
+
+  <div class="app-container">
+    <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+    <!-- Left Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-header">
+        <div class="brand">
+          <div class="brand-title">
+            <img src="/icon-192.png" alt="Logo" style="width:26px; height:26px; border-radius:6px;" />
+            <span>AI 通用资料库</span>
+          </div>
+          <div class="server-badge" id="btnServerStatus" title="点击查看手机扫码连接信息">
+            <span class="pulse-dot"></span>
+            <span id="badgeIp">局域网就绪</span>
+          </div>
+        </div>
+        <div class="search-box">
+          <span class="search-icon">🔍</span>
+          <input type="text" id="searchInput" placeholder="搜索知识库文档与代码..." />
+        </div>
+      </div>
+
+      <div class="sidebar-actions">
+        <button class="btn-sidebar primary" id="btnNewDoc">
+          <span>➕</span> 新建笔记 / 文档
+        </button>
+        <button class="btn-sidebar" id="btnUploadPdf">
+          <span>📄</span> 导入 PDF
+        </button>
+        <button class="btn-sidebar" id="btnUploadImg">
+          <span>📷</span> 上传图片
+        </button>
+      </div>
+
+      <div class="tree-container" id="fileTreeContainer">
+        <!-- Dynamic Tree Content -->
+        <div style="padding: 20px; text-align: center; color: var(--text-dim); font-size: 13px;">
+          加载文件树中...
+        </div>
+      </div>
+
+      <div class="sidebar-footer">
+        <button class="btn-qr" id="btnOpenQrModal">
+          <span>📱</span> 扫码直连
+        </button>
+        <button class="btn-qr" id="btnInstallAppPrompt" style="color: #60a5fa; border-color: rgba(96, 165, 250, 0.4);">
+          <span>📲</span> 安装独立 APP
+        </button>
+        <button class="btn-qr" id="btnOpenAiBridge">
+          <span>🤖</span> AI 桥
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <main class="main-area">
+      <!-- Top Action Bar -->
+      <div class="top-bar">
+        <div class="path-breadcrumb" id="breadcrumbArea">
+          <span>知识库</span>
+          <span>/</span>
+          <span class="current" id="currentFileName">INDEX.md</span>
+        </div>
+
+        <div class="top-bar-actions">
+          <span class="save-status-indicator" id="saveIndicator">已是最新</span>
+          <div class="view-mode-toggle">
+            <button class="view-btn" data-mode="edit">仅编辑</button>
+            <button class="view-btn active" data-mode="split">双栏对照</button>
+            <button class="view-btn" data-mode="preview">仅预览</button>
+          </div>
+          <button class="btn-action primary" id="btnSaveFile">
+            <span>💾</span> 保存 (Ctrl+S)
+          </button>
+          <button class="btn-action" id="btnTriggerAiForThis" title="把当前文档打包发给 AI">
+            <span>🤖</span> 发给 AI
+          </button>
+        </div>
+      </div>
+
+      <!-- Editor & Preview Workspace -->
+      <div class="workspace-container" id="workspaceContainer">
+        <!-- Editor Pane -->
+        <div class="editor-pane" id="editorPane">
+          <div class="editor-toolbar">
+            <button class="tool-btn" data-cmd="bold" title="粗体 (Ctrl+B)"><b>B</b></button>
+            <button class="tool-btn" data-cmd="italic" title="斜体 (Ctrl+I)"><i>I</i></button>
+            <button class="tool-btn" data-cmd="h1" title="一级标题">H1</button>
+            <button class="tool-btn" data-cmd="h2" title="二级标题">H2</button>
+            <button class="tool-btn" data-cmd="h3" title="三级标题">H3</button>
+            <span class="tool-sep"></span>
+            <button class="tool-btn" data-cmd="quote" title="引用">❝</button>
+            <button class="tool-btn" data-cmd="code" title="行内代码">&lt;/&gt;</button>
+            <button class="tool-btn" data-cmd="codeblock" title="代码块">```</button>
+            <button class="tool-btn" data-cmd="table" title="插入表格">⊞</button>
+            <span class="tool-sep"></span>
+            <button class="tool-btn" data-cmd="link" title="超链接">🔗</button>
+            <button class="tool-btn" data-cmd="image" title="插入图片">🖼️</button>
+            <button class="tool-btn" data-cmd="copy-rel" title="复制该文件相对路径">📋 路径</button>
+          </div>
+          <textarea class="editor-textarea" id="fileEditor" placeholder="在这里开始记录或编辑 Markdown 内容...支持直接粘贴图片或拖拽文件"></textarea>
+        </div>
+
+        <!-- Preview Pane -->
+        <div class="preview-pane" id="previewPane">
+          <div class="markdown-body" id="previewContent">
+            <!-- Rendered HTML will appear here -->
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Mobile Bottom Navigation -->
+  <nav class="mobile-nav">
+    <div class="mobile-nav-item active" id="mNavTree">
+      <span class="mobile-nav-icon">📁</span>
+      <span>目录</span>
+    </div>
+    <div class="mobile-nav-item" id="mNavEdit">
+      <span class="mobile-nav-icon">✏️</span>
+      <span>编辑</span>
+    </div>
+    <div class="mobile-nav-item" id="mNavPreview">
+      <span class="mobile-nav-icon">👁️</span>
+      <span>预览</span>
+    </div>
+    <div class="mobile-nav-item" id="mNavAi">
+      <span class="mobile-nav-icon">🤖</span>
+      <span>AI 桥</span>
+    </div>
+    <div class="mobile-nav-item" id="mNavInstall">
+      <span class="mobile-nav-icon">📲</span>
+      <span>装应用</span>
+    </div>
+  </nav>
+
+  <!-- Modals -->
+
+  <!-- 1. AI 协作桥弹窗 (AI Bridge) -->
+  <div class="modal-overlay" id="aiBridgeModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title">
+          <span>🤖</span> 全 AI 联动工作台
+        </div>
+        <button class="modal-close" data-close="aiBridgeModal">✕</button>
+      </div>
+      <div class="modal-tabs">
+        <div class="modal-tab active" data-tab="tabPackage">📦 一键打包 Context 给 AI</div>
+        <div class="modal-tab" data-tab="tabWriteback">📥 AI 回写与草稿入库</div>
+      </div>
+      <div class="modal-body">
+        <!-- Tab 1: 打包 Context -->
+        <div id="tabPackageContent">
+          <div class="form-group">
+            <label>当前待打包参考文档：</label>
+            <input type="text" id="aiTargetDocs" readonly />
+          </div>
+          <div class="form-group">
+            <label>想要 AI 帮你执行的提示词指令（可选）：</label>
+            <textarea id="aiPromptCustom" placeholder="例如：请按照写作规范，帮我重写上述周报并精简字数..."></textarea>
+          </div>
+          <p style="font-size: 12px; color: var(--text-dim); line-height: 1.5;">
+            💡 系统会自动将《AGENTS.md》协作门规 + 当前选中文档 + 您的指令拼接封装，点击下方按钮一键复制后，可直接粘贴进 <b>DeepSeek / 豆包 / Gemini / ChatGPT / VS Code</b> 中。
+          </p>
+        </div>
+
+        <!-- Tab 2: 回写解析与草稿入库 -->
+        <div id="tabWritebackContent" style="display: none;">
+          <div class="form-group">
+            <label>粘贴 AI 回复的完整内容：</label>
+            <textarea id="aiResponseText" style="min-height: 140px;" placeholder="直接将外部 AI 助手的回答粘贴到此处..."></textarea>
+          </div>
+          <div class="form-group">
+            <label>草稿标题 / 备注（可选）：</label>
+            <input type="text" id="aiDraftTitle" placeholder="如：系统架构优化方案_初稿" />
+          </div>
+          <div class="form-group">
+            <label>使用的 AI 模型（用于记录审计日志）：</label>
+            <input type="text" id="aiModelName" value="DeepSeek" placeholder="如：DeepSeek, 豆包, Gemini" />
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer" id="aiBridgeFooter">
+        <button class="btn-action" data-close="aiBridgeModal">取消</button>
+        <button class="btn-action primary" id="btnCopyAiContext">📋 一键复制完整 Context</button>
+        <button class="btn-action primary" id="btnSaveAiDraft" style="display: none;">📥 存入 AI 草稿箱 (99_AI_Inbox)</button>
+        <button class="btn-action" id="btnOverwriteCurrent" style="display: none;">⚡ 覆盖当前打开文档</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. 新建文档弹窗 -->
+  <div class="modal-overlay" id="newDocModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title">
+          <span>➕</span> 新建知识库文档
+        </div>
+        <button class="modal-close" data-close="newDocModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label>归属目录：</label>
+          <select id="newDocFolder">
+            <option value="01_Notes_and_Docs/projects">01_Notes_and_Docs/projects (项目笔记)</option>
+            <option value="01_Notes_and_Docs/work_reports">01_Notes_and_Docs/work_reports (工作复盘与周报)</option>
+            <option value="01_Notes_and_Docs/knowledge_cards">01_Notes_and_Docs/knowledge_cards (知识卡片)</option>
+            <option value="02_Prompts_and_Rules/writing_styles">02_Prompts_and_Rules/writing_styles (写作风格)</option>
+            <option value="02_Prompts_and_Rules/task_templates">02_Prompts_and_Rules/task_templates (任务模板)</option>
+            <option value="02_Prompts_and_Rules/system_prompts">02_Prompts_and_Rules/system_prompts (系统角色提示词)</option>
+            <option value="03_Code_and_Snippets/python">03_Code_and_Snippets/python (Python代码)</option>
+            <option value="03_Code_and_Snippets/web_frontend">03_Code_and_Snippets/web_frontend (前端代码)</option>
+            <option value="99_AI_Inbox/new_drafts">99_AI_Inbox/new_drafts (AI草稿箱)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>文件名 (需含 .md 后缀)：</label>
+          <input type="text" id="newDocFilename" placeholder="my_new_note.md" />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-action" data-close="newDocModal">取消</button>
+        <button class="btn-action primary" id="btnConfirmCreateDoc">创建并打开</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. 上传图片弹窗 -->
+  <div class="modal-overlay" id="uploadImgModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title">
+          <span>📷</span> 上传图片至素材库
+        </div>
+        <button class="modal-close" data-close="uploadImgModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label>选择图片文件（手机端支持直接拍照）：</label>
+          <input type="file" id="imageFileInput" accept="image/*" />
+        </div>
+        <div class="form-group">
+          <label>图片描述 / 用途（自动登记至 image_catalog.md）：</label>
+          <input type="text" id="imageDescInput" placeholder="例如：系统网络拓扑架构图" />
+        </div>
+        <div class="form-group">
+          <label>标签（逗号隔开，供纯文本 AI 搜索）：</label>
+          <input type="text" id="imageTagsInput" placeholder="架构, 网络, 拓扑" />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-action" data-close="uploadImgModal">取消</button>
+        <button class="btn-action primary" id="btnConfirmUploadImg">上传并插入文档</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. 导入 PDF 弹窗 -->
+  <div class="modal-overlay" id="uploadPdfModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title">
+          <span>📄</span> 导入 PDF 并自动提取为 Markdown
+        </div>
+        <button class="modal-close" data-close="uploadPdfModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label>选择 PDF 文件：</label>
+          <input type="file" id="pdfFileInput" accept="application/pdf" />
+        </div>
+        <p style="font-size: 13px; color: var(--text-muted); line-height: 1.6;">
+          ⚡ <b>内置自动化</b>：上传后，系统会自动保存原始 PDF 至 <code>04_PDF_and_References/raw_pdfs/</code>，并在 <code>parsed_md/</code> 自动生成同名纯文本 Markdown 文件，所有 AI 助手均可直接检索和编辑！
+        </p>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-action" data-close="uploadPdfModal">取消</button>
+        <button class="btn-action primary" id="btnConfirmUploadPdf">开始导入与提取</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5. 手机扫码直连弹窗 -->
+  <div class="modal-overlay" id="qrModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title">
+          <span>📱</span> 手机局域网扫码直连
+        </div>
+        <button class="modal-close" data-close="qrModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="qr-container">
+          <div class="qr-image-wrapper">
+            <img id="qrCodeImg" alt="扫码访问" />
+          </div>
+          <div style="font-size: 13px; color: var(--text-muted);">
+            手机与电脑连接同一 Wi-Fi 或热点，直接用手机相机扫码：
+          </div>
+          <div class="qr-link-copy" id="qrCopyLink">
+            <span id="qrUrlText">http://...</span>
+            <span style="font-size: 12px; color: var(--primary);">📋 点击复制</span>
+          </div>
+          <div style="font-size: 12px; color: var(--text-dim); text-align: left; line-height: 1.6; background: rgba(0,0,0,0.2); padding: 12px; border-radius: 8px;">
+            💡 <b>手机端独立 APP 使用指南</b>：<br>
+            扫码打开后，在手机浏览器选择 <b>“添加到主屏幕”</b> 或 <b>“安装应用”</b>，即可生成手机桌面 APP 独立图标，无地址栏，完全全屏独立运行！
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-action primary" data-close="qrModal">我知道了</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 6. 独立 APP 安装指南弹窗 -->
+  <div class="modal-overlay" id="installGuideModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title">
+          <span>📲</span> 安装为手机独立 APP
+        </div>
+        <button class="modal-close" data-close="installGuideModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div style="display:flex; align-items:center; gap:16px; background: rgba(37,99,235,0.1); border:1px solid rgba(37,99,235,0.3); padding:14px; border-radius:10px;">
+          <img src="/icon-192.png" style="width:48px; height:48px; border-radius:10px;" />
+          <div>
+            <div style="font-weight:600; font-size:15px; color:#fff;">AI 通用知识库</div>
+            <div style="font-size:12px; color:var(--text-muted); margin-top:2px;">原生全屏体验 · 独立后台任务 · 秒级离线响应</div>
+          </div>
+        </div>
+
+        <button class="btn-action primary" id="btnNativeInstallTrigger" style="width:100%; justify-content:center; padding:12px; font-size:14px; margin-top:8px;">
+          🚀 点击立即一键安装到手机
+        </button>
+
+        <div style="margin-top:10px; font-size:13px; color:var(--text-muted); line-height:1.7;">
+          <b>若未弹出自动安装提示，请根据手机系统手动添加：</b>
+          <ul style="padding-left:20px; margin-top:6px; font-size:12px; color:var(--text-dim);">
+            <li><b>小米 / Android 手机</b>：点击浏览器右上角或底部菜单 <b>「⋮」或「更多」</b> ➔ 点击 <b>「安装应用」</b> 或 <b>「添加到桌面」</b>。</li>
+            <li><b>苹果 iOS 手机</b>：点击 Safari 底部居中的 <b>「分享」图标 (向上箭头)</b> ➔ 下拉选择 <b>「添加到主屏幕」</b> ➔ 点击右上角添加。</li>
+          </ul>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-action primary" data-close="installGuideModal">好的</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

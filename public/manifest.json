@@ -1,0 +1,26 @@
+{
+  "name": "AI 通用知识库",
+  "short_name": "AI知识库",
+  "description": "跨设备全 AI 通用 Markdown & PDF 资料库独立应用",
+  "id": "/?standalone=true",
+  "start_url": "/?source=pwa",
+  "display": "standalone",
+  "display_override": ["standalone", "window-controls-overlay"],
+  "background_color": "#0b0f19",
+  "theme_color": "#111827",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

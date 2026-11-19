@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">AI通用知识库</string>
+    <string name="title_activity_main">AI通用知识库</string>
+    <string name="package_name">com.aiknowledge.app</string>
+    <string name="custom_url_scheme">com.aiknowledge.app</string>
+</resources>

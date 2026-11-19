@@ -1,0 +1,774 @@
+﻿// AI Knowledge App Frontend Logic
+
+// Auto-detect API base URL:
+// - In Capacitor native app: use configured server or prompt user
+// - In browser on same origin: use relative paths (empty string)
+function detectApiBase() {
+  // Check if running inside Capacitor native shell
+  const isCapacitor = window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform();
+  if (isCapacitor) {
+    // Try to load saved server URL from localStorage
+    const saved = localStorage.getItem('ai_kb_server_url');
+    if (saved) return saved;
+    // Default: prompt user on first launch (handled in init)
+    return '';
+  }
+  // Browser mode: API is on same origin
+  return '';
+}
+
+let API_BASE = detectApiBase();
+
+function apiUrl(path) {
+  return API_BASE ? `${API_BASE}${path}` : path;
+}
+
+let currentPath = 'INDEX.md';
+let currentContent = '';
+let isDirty = false;
+let treeData = [];
+let serverInfo = null;
+let currentViewMode = 'split'; // 'split', 'edit', 'preview'
+
+// DOM Elements
+const sidebar = document.getElementById('sidebar');
+const sidebarBackdrop = document.getElementById('sidebarBackdrop');
+const fileTreeContainer = document.getElementById('fileTreeContainer');
+const fileEditor = document.getElementById('fileEditor');
+const previewContent = document.getElementById('previewContent');
+const currentFileName = document.getElementById('currentFileName');
+const breadcrumbArea = document.getElementById('breadcrumbArea');
+const saveIndicator = document.getElementById('saveIndicator');
+const btnSaveFile = document.getElementById('btnSaveFile');
+const searchInput = document.getElementById('searchInput');
+const editorPane = document.getElementById('editorPane');
+const previewPane = document.getElementById('previewPane');
+
+// Toast helper
+function showToast(msg, type = 'success') {
+  const container = document.getElementById('toastContainer');
+  const toast = document.createElement('div');
+  toast.className = `toast ${type}`;
+  toast.innerHTML = `<span>${type === 'success' ? '鉁? : '鈿狅笍'}</span><span>${msg}</span>`;
+  container.appendChild(toast);
+  setTimeout(() => {
+    toast.style.opacity = '0';
+    toast.style.transform = 'translateY(10px)';
+    setTimeout(() => toast.remove(), 300);
+  }, 3000);
+}
+
+// 1. Initialize Server Status & QR Info
+async function initStatus() {
+  try {
+    const res = await fetch(apiUrl('/api/status'));
+    const data = await res.json();
+    serverInfo = data;
+    document.getElementById('badgeIp').textContent = data.primaryIp;
+    document.getElementById('qrCodeImg').src = data.qrCodeDataUrl;
+    document.getElementById('qrUrlText').textContent = data.mobileUrl;
+  } catch (err) {
+    console.error('Failed to fetch status:', err);
+  }
+}
+
+// 2. Render Tree
+function renderTreeNode(node, query = '') {
+  if (node.type === 'directory') {
+    const wrapper = document.createElement('div');
+    wrapper.className = 'tree-node';
+
+    const titleEl = document.createElement('div');
+    titleEl.className = 'tree-folder-title';
+    titleEl.innerHTML = `
+      <span class="folder-arrow expanded">鈻?/span>
+      <span>馃搧</span>
+      <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${node.name}</span>
+    `;
+
+    const childrenContainer = document.createElement('div');
+    childrenContainer.className = 'tree-children';
+    childrenContainer.style.paddingLeft = '14px';
+
+    let hasMatch = false;
+    for (const child of node.children) {
+      const childEl = renderTreeNode(child, query);
+      if (childEl) {
+        childrenContainer.appendChild(childEl);
+        hasMatch = true;
+      }
+    }
+
+    if (query && !hasMatch && !node.name.toLowerCase().includes(query.toLowerCase())) {
+      return null;
+    }
+
+    titleEl.onclick = () => {
+      const arrow = titleEl.querySelector('.folder-arrow');
+      const isHidden = childrenContainer.style.display === 'none';
+      childrenContainer.style.display = isHidden ? 'block' : 'none';
+      arrow.classList.toggle('expanded', isHidden);
+    };
+
+    wrapper.appendChild(titleEl);
+    wrapper.appendChild(childrenContainer);
+    return wrapper;
+  } else {
+    // File
+    if (query && !node.name.toLowerCase().includes(query.toLowerCase())) {
+      return null;
+    }
+
+    const itemEl = document.createElement('div');
+    itemEl.className = `tree-file-item ${node.relPath === currentPath ? 'active' : ''}`;
+    
+    let icon = '馃搫';
+    if (node.ext === '.pdf') icon = '馃摃';
+    else if (['.png', '.jpg', '.jpeg', '.svg'].includes(node.ext)) icon = '馃柤锔?;
+    else if (['.py', '.js', '.sh'].includes(node.ext)) icon = '馃捇';
+
+    itemEl.innerHTML = `
+      <div class="file-name-group">
+        <span>${icon}</span>
+        <span title="${node.name}">${node.name}</span>
+      </div>
+      <span class="file-ext-badge">${node.ext.replace('.', '')}</span>
+    `;
+
+    itemEl.onclick = () => {
+      loadFile(node.relPath);
+      // Close sidebar on mobile
+      closeMobileSidebar();
+    };
+
+    return itemEl;
+  }
+}
+
+async function loadTree(query = '') {
+  try {
+    const res = await fetch(apiUrl('/api/tree'));
+    const data = await res.json();
+    if (data.success) {
+      treeData = data.tree;
+      fileTreeContainer.innerHTML = '';
+      for (const item of treeData) {
+        const el = renderTreeNode(item, query);
+        if (el) fileTreeContainer.appendChild(el);
+      }
+    }
+  } catch (err) {
+    console.error('Failed to load tree:', err);
+  }
+}
+
+// 3. Load & Render File
+async function loadFile(relPath) {
+  if (isDirty) {
+    if (!confirm('褰撳墠鏂囨。鏈夋湭淇濆瓨鐨勪慨鏀癸紝纭畾瑕佸垏鎹㈠悧锛?)) return;
+  }
+
+  try {
+    const res = await fetch(apiUrl(`/api/file?path=${encodeURIComponent(relPath)}`));
+    const data = await res.json();
+    if (!data.success) {
+      showToast(data.error || '鏃犳硶璇诲彇鏂囦欢', 'error');
+      return;
+    }
+
+    currentPath = relPath;
+    currentFileName.textContent = data.name;
+    breadcrumbArea.innerHTML = `<span>鐭ヨ瘑搴?/span> <span>/</span> <span class="current">${relPath}</span>`;
+
+    // Highlight active in tree
+    document.querySelectorAll('.tree-file-item').forEach(el => el.classList.remove('active'));
+    document.querySelectorAll('.tree-file-item').forEach(el => {
+      if (el.textContent.includes(data.name)) el.classList.add('active');
+    });
+
+    if (data.binary) {
+      fileEditor.value = `[浜岃繘鍒?濯掍綋鏂囦欢]: ${data.name}\n璺緞: ${data.path}\n棰勮鍦板潃: ${data.url}`;
+      fileEditor.disabled = true;
+      if (data.ext === '.pdf') {
+        previewContent.innerHTML = `
+          <h2>馃摃 PDF 鏂囦欢棰勮</h2>
+          <p>鏂囦欢宸插瓨鍌ㄥ湪锛?code>${data.path}</code></p>
+          <iframe src="${data.url}" style="width:100%; height:600px; border:1px solid var(--border-color); border-radius:8px;"></iframe>
+        `;
+      } else {
+        previewContent.innerHTML = `
+          <h2>馃柤锔?鍥剧墖棰勮</h2>
+          <p>鐩稿寮曠敤璺緞锛?code>../${data.path}</code></p>
+          <img src="${data.url}" style="max-width:100%; border-radius:8px;" />
+        `;
+      }
+      isDirty = false;
+      updateSaveIndicator();
+      return;
+    }
+
+    fileEditor.disabled = false;
+    currentContent = data.content;
+    fileEditor.value = currentContent;
+    isDirty = false;
+    updateSaveIndicator();
+    updatePreview();
+
+    // On mobile, auto switch to editor or preview
+    if (window.innerWidth <= 820) {
+      setMobileView('edit');
+    }
+  } catch (err) {
+    showToast('鍔犺浇鏂囦欢澶辫触', 'error');
+  }
+}
+
+// 4. Update Markdown Preview
+function updatePreview() {
+  const raw = fileEditor.value;
+  // Rewrite relative asset paths like ../05_Assets_and_Images/ to /assets/ so browser previews them
+  const processed = raw.replace(/\.\.\/05_Assets_and_Images\//g, '/assets/');
+
+  if (window.marked) {
+    try {
+      previewContent.innerHTML = window.marked.parse(processed);
+    } catch (e) {
+      previewContent.textContent = raw;
+    }
+  } else {
+    previewContent.textContent = raw;
+  }
+}
+
+// 5. Save File
+async function saveFile() {
+  if (fileEditor.disabled) return;
+  try {
+    saveIndicator.textContent = '淇濆瓨涓?..';
+    const res = await fetch(apiUrl('/api/file'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        path: currentPath,
+        content: fileEditor.value
+      })
+    });
+    const data = await res.json();
+    if (data.success) {
+      currentContent = fileEditor.value;
+      isDirty = false;
+      updateSaveIndicator();
+      showToast('鏂囦欢淇濆瓨鎴愬姛锛両NDEX.md 宸插悓姝ユ洿鏂?);
+      loadTree(searchInput.value);
+    } else {
+      showToast(data.error || '淇濆瓨澶辫触', 'error');
+      saveIndicator.textContent = '淇濆瓨鍑洪敊';
+    }
+  } catch (err) {
+    showToast('缃戠粶閿欒锛屼繚瀛樺け璐?, 'error');
+    saveIndicator.textContent = '淇濆瓨鍑洪敊';
+  }
+}
+
+function updateSaveIndicator() {
+  if (isDirty) {
+    saveIndicator.textContent = '鈼?鏈夋湭淇濆瓨鏀瑰姩';
+    saveIndicator.style.color = 'var(--warning)';
+  } else {
+    saveIndicator.textContent = '宸叉槸鏈€鏂?;
+    saveIndicator.style.color = 'var(--text-dim)';
+  }
+}
+
+// 6. View Mode Switching
+function setViewMode(mode) {
+  currentViewMode = mode;
+  document.querySelectorAll('.view-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.mode === mode);
+  });
+
+  if (mode === 'edit') {
+    editorPane.style.display = 'flex';
+    previewPane.style.display = 'none';
+  } else if (mode === 'preview') {
+    editorPane.style.display = 'none';
+    previewPane.style.display = 'block';
+  } else {
+    // split
+    editorPane.style.display = 'flex';
+    previewPane.style.display = 'block';
+  }
+}
+
+// 7. Mobile Navigation
+function setMobileView(view) {
+  document.querySelectorAll('.mobile-nav-item').forEach(item => item.classList.remove('active'));
+  editorPane.classList.remove('mobile-active');
+  previewPane.classList.remove('mobile-active');
+
+  if (view === 'tree') {
+    document.getElementById('mNavTree').classList.add('active');
+    sidebar.classList.add('open');
+    sidebarBackdrop.classList.add('open');
+  } else if (view === 'edit') {
+    document.getElementById('mNavEdit').classList.add('active');
+    closeMobileSidebar();
+    editorPane.classList.add('mobile-active');
+  } else if (view === 'preview') {
+    document.getElementById('mNavPreview').classList.add('active');
+    closeMobileSidebar();
+    updatePreview();
+    previewPane.classList.add('mobile-active');
+  } else if (view === 'ai') {
+    document.getElementById('mNavAi').classList.add('active');
+    closeMobileSidebar();
+    openAiBridgeModal();
+  } else if (view === 'qr') {
+    document.getElementById('mNavQr').classList.add('active');
+    closeMobileSidebar();
+    openModal('qrModal');
+  }
+}
+
+function closeMobileSidebar() {
+  sidebar.classList.remove('open');
+  sidebarBackdrop.classList.remove('open');
+}
+
+// 8. Editor Shortcuts & Toolbar
+function insertAtCursor(before, after = '') {
+  const start = fileEditor.selectionStart;
+  const end = fileEditor.selectionEnd;
+  const text = fileEditor.value;
+  const selected = text.substring(start, end);
+
+  fileEditor.value = text.substring(0, start) + before + selected + after + text.substring(end);
+  fileEditor.selectionStart = start + before.length;
+  fileEditor.selectionEnd = start + before.length + selected.length;
+  fileEditor.focus();
+  isDirty = true;
+  updateSaveIndicator();
+  updatePreview();
+}
+
+function setupEditor() {
+  fileEditor.addEventListener('input', () => {
+    isDirty = fileEditor.value !== currentContent;
+    updateSaveIndicator();
+    updatePreview();
+  });
+
+  // Tab key indent
+  fileEditor.addEventListener('keydown', (e) => {
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      insertAtCursor('  ');
+    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      saveFile();
+    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {
+      e.preventDefault();
+      insertAtCursor('**', '**');
+    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'i') {
+      e.preventDefault();
+      insertAtCursor('*', '*');
+    }
+  });
+
+  // Toolbar actions
+  document.querySelectorAll('.tool-btn').forEach(btn => {
+    btn.onclick = () => {
+      const cmd = btn.dataset.cmd;
+      if (cmd === 'bold') insertAtCursor('**', '**');
+      else if (cmd === 'italic') insertAtCursor('*', '*');
+      else if (cmd === 'h1') insertAtCursor('# ');
+      else if (cmd === 'h2') insertAtCursor('## ');
+      else if (cmd === 'h3') insertAtCursor('### ');
+      else if (cmd === 'quote') insertAtCursor('> ');
+      else if (cmd === 'code') insertAtCursor('`', '`');
+      else if (cmd === 'codeblock') insertAtCursor('```\n', '\n```');
+      else if (cmd === 'table') insertAtCursor('\n| 鍒? | 鍒? |\n| :--- | :--- |\n| 鍐呭1 | 鍐呭2 |\n');
+      else if (cmd === 'link') insertAtCursor('[閾炬帴鏂囧瓧](', ')');
+      else if (cmd === 'image') openModal('uploadImgModal');
+      else if (cmd === 'copy-rel') {
+        navigator.clipboard.writeText(`[${currentFileName.textContent}](${currentPath})`);
+        showToast('宸插鍒舵枃妗ｇ浉瀵硅矾寰勫紩鐢?);
+      }
+    };
+  });
+
+  // Drag and drop image upload right into editor
+  fileEditor.addEventListener('dragover', (e) => e.preventDefault());
+  fileEditor.addEventListener('drop', async (e) => {
+    e.preventDefault();
+    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      const file = e.dataTransfer.files[0];
+      if (file.type.startsWith('image/')) {
+        await uploadImageFile(file, file.name);
+      }
+    }
+  });
+
+  // Paste image directly
+  fileEditor.addEventListener('paste', async (e) => {
+    if (e.clipboardData && e.clipboardData.items) {
+      for (const item of e.clipboardData.items) {
+        if (item.type.startsWith('image/')) {
+          const file = item.getAsFile();
+          if (file) {
+            e.preventDefault();
+            await uploadImageFile(file, '鍓创鏉挎彃鍥?);
+          }
+        }
+      }
+    }
+  });
+}
+
+// 9. Modals Management
+function openModal(modalId) {
+  document.getElementById(modalId).classList.add('open');
+}
+
+function closeModal(modalId) {
+  document.getElementById(modalId).classList.remove('open');
+}
+
+document.querySelectorAll('[data-close]').forEach(btn => {
+  btn.onclick = () => closeModal(btn.dataset.close);
+});
+
+// Close modal on outside click
+document.querySelectorAll('.modal-overlay').forEach(modal => {
+  modal.onclick = (e) => {
+    if (e.target === modal) closeModal(modal.id);
+  };
+});
+
+// 10. AI Bridge Logic
+function openAiBridgeModal() {
+  document.getElementById('aiTargetDocs').value = currentPath;
+  openModal('aiBridgeModal');
+}
+
+function setupAiBridge() {
+  const tabPackage = document.querySelector('[data-tab="tabPackage"]');
+  const tabWriteback = document.querySelector('[data-tab="tabWriteback"]');
+  const tabPackageContent = document.getElementById('tabPackageContent');
+  const tabWritebackContent = document.getElementById('tabWritebackContent');
+  const btnCopyAiContext = document.getElementById('btnCopyAiContext');
+  const btnSaveAiDraft = document.getElementById('btnSaveAiDraft');
+  const btnOverwriteCurrent = document.getElementById('btnOverwriteCurrent');
+
+  tabPackage.onclick = () => {
+    tabPackage.classList.add('active');
+    tabWriteback.classList.remove('active');
+    tabPackageContent.style.display = 'block';
+    tabWritebackContent.style.display = 'none';
+    btnCopyAiContext.style.display = 'inline-block';
+    btnSaveAiDraft.style.display = 'none';
+    btnOverwriteCurrent.style.display = 'none';
+  };
+
+  tabWriteback.onclick = () => {
+    tabWriteback.classList.add('active');
+    tabPackage.classList.remove('active');
+    tabPackageContent.style.display = 'none';
+    tabWritebackContent.style.display = 'block';
+    btnCopyAiContext.style.display = 'none';
+    btnSaveAiDraft.style.display = 'inline-block';
+    btnOverwriteCurrent.style.display = 'inline-block';
+  };
+
+  btnCopyAiContext.onclick = async () => {
+    try {
+      const userPrompt = document.getElementById('aiPromptCustom').value.trim();
+      const res = await fetch(apiUrl('/api/ai/package'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          paths: [currentPath],
+          userPrompt
+        })
+      });
+      const data = await res.json();
+      if (data.success) {
+        await navigator.clipboard.writeText(data.context);
+        showToast('宸插鍒跺畬鏁?Context锛佸彲鐩存帴绮樿创杩?DeepSeek/璞嗗寘绛?);
+        closeModal('aiBridgeModal');
+      } else {
+        showToast('鎵撳寘澶辫触: ' + data.error, 'error');
+      }
+    } catch (err) {
+      showToast('鎵撳寘涓婁笅鏂囧け璐?, 'error');
+    }
+  };
+
+  async function handleWriteback(mode) {
+    const content = document.getElementById('aiResponseText').value.trim();
+    if (!content) {
+      showToast('璇峰厛绮樿创 AI 鍥炲鐨勫唴瀹?, 'error');
+      return;
+    }
+    const title = document.getElementById('aiDraftTitle').value.trim() || 'AI鍥炲鑽夌';
+    const aiModel = document.getElementById('aiModelName').value.trim() || '澶栭儴AI鍔╂墜';
+
+    try {
+      const res = await fetch(apiUrl('/api/ai/writeback'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          content,
+          mode,
+          targetPath: currentPath,
+          title,
+          aiModel
+        })
+      });
+      const data = await res.json();
+      if (data.success) {
+        showToast(mode === 'overwrite' ? '宸叉垚鍔熻鐩栧綋鍓嶆枃妗ｏ紒' : `宸插瓨鍏ヨ崏绋跨: ${data.savedPath}`);
+        closeModal('aiBridgeModal');
+        document.getElementById('aiResponseText').value = '';
+        loadTree();
+        if (mode === 'overwrite') {
+          loadFile(currentPath);
+        } else {
+          loadFile(data.savedPath);
+        }
+      } else {
+        showToast('鍏ュ簱澶辫触: ' + data.error, 'error');
+      }
+    } catch (err) {
+      showToast('鍥炲啓鍏ュ簱缃戠粶寮傚父', 'error');
+    }
+  }
+
+  btnSaveAiDraft.onclick = () => handleWriteback('draft');
+  btnOverwriteCurrent.onclick = () => {
+    if (confirm(`纭畾瑕佺洿鎺ヨ鐩栧綋鍓嶆枃妗ｏ紙${currentPath}锛夊悧锛熷缓璁噸澶ф敼鍔ㄥ厛瀛樹负鑽夌銆俙)) {
+      handleWriteback('overwrite');
+    }
+  };
+}
+
+// 11. Image Upload Helper
+async function uploadImageFile(file, desc = '', tags = '') {
+  const formData = new FormData();
+  formData.append('image', file);
+  formData.append('description', desc);
+  formData.append('tags', tags);
+
+  try {
+    showToast('姝ｅ湪涓婁紶鍥剧墖骞剁櫥璁扮储寮?..', 'success');
+    const res = await fetch(apiUrl('/api/upload/image'), {
+      method: 'POST',
+      body: formData
+    });
+    const data = await res.json();
+    if (data.success) {
+      insertAtCursor(`\n${data.markdownSnippet}\n`);
+      showToast('鍥剧墖涓婁紶鎴愬姛骞跺凡鎻掑叆鍏夋爣澶勶紒');
+      loadTree();
+    } else {
+      showToast(data.error || '鍥剧墖涓婁紶澶辫触', 'error');
+    }
+  } catch (err) {
+    showToast('鍥剧墖涓婁紶鍑洪敊', 'error');
+  }
+}
+
+// 12. Setup Other Modals & Buttons
+function setupModals() {
+  // New Document
+  document.getElementById('btnNewDoc').onclick = () => openModal('newDocModal');
+  document.getElementById('btnConfirmCreateDoc').onclick = async () => {
+    const folder = document.getElementById('newDocFolder').value;
+    let filename = document.getElementById('newDocFilename').value.trim();
+    if (!filename) {
+      showToast('璇疯緭鍏ユ枃浠跺悕', 'error');
+      return;
+    }
+    if (!filename.endsWith('.md')) filename += '.md';
+    const relPath = `${folder}/${filename}`;
+
+    try {
+      const res = await fetch(apiUrl('/api/file'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          path: relPath,
+          content: `# ${filename.replace('.md', '')}\n\n鍐欎笅鎮ㄧ殑绗竴琛屽唴瀹?..`
+        })
+      });
+      const data = await res.json();
+      if (data.success) {
+        closeModal('newDocModal');
+        document.getElementById('newDocFilename').value = '';
+        showToast('鏂板缓鏂囨。鎴愬姛锛?);
+        await loadTree();
+        loadFile(relPath);
+      }
+    } catch (e) {
+      showToast('鏂板缓澶辫触', 'error');
+    }
+  };
+
+  // Upload Image Modal
+  document.getElementById('btnUploadImg').onclick = () => openModal('uploadImgModal');
+  document.getElementById('btnConfirmUploadImg').onclick = async () => {
+    const fileInput = document.getElementById('imageFileInput');
+    if (!fileInput.files || fileInput.files.length === 0) {
+      showToast('璇烽€夋嫨瑕佷笂浼犵殑鍥剧墖', 'error');
+      return;
+    }
+    const desc = document.getElementById('imageDescInput').value.trim();
+    const tags = document.getElementById('imageTagsInput').value.trim();
+    await uploadImageFile(fileInput.files[0], desc, tags);
+    closeModal('uploadImgModal');
+    fileInput.value = '';
+    document.getElementById('imageDescInput').value = '';
+  };
+
+  // Upload PDF Modal
+  document.getElementById('btnUploadPdf').onclick = () => openModal('uploadPdfModal');
+  document.getElementById('btnConfirmUploadPdf').onclick = async () => {
+    const fileInput = document.getElementById('pdfFileInput');
+    if (!fileInput.files || fileInput.files.length === 0) {
+      showToast('璇烽€夋嫨 PDF 鏂囦欢', 'error');
+      return;
+    }
+    const formData = new FormData();
+    formData.append('pdf', fileInput.files[0]);
+
+    try {
+      showToast('姝ｅ湪涓婁紶骞惰嚜鍔ㄨВ鏋?PDF 涓虹函鏂囨湰 Markdown...', 'success');
+      const res = await fetch(apiUrl('/api/upload/pdf'), {
+        method: 'POST',
+        body: formData
+      });
+      const data = await res.json();
+      if (data.success) {
+        showToast('PDF 鑷姩鎻愬彇鎴愬姛锛佸凡鐢熸垚瀵瑰簲 Markdown');
+        closeModal('uploadPdfModal');
+        fileInput.value = '';
+        await loadTree();
+        loadFile(data.parsedMdPath);
+      } else {
+        showToast(data.error || 'PDF 瑙ｆ瀽閬囧埌闂', 'error');
+      }
+    } catch (err) {
+      showToast('PDF 涓婁紶鍙戠敓閿欒', 'error');
+    }
+  };
+
+  // QR Modal
+  document.getElementById('btnServerStatus').onclick = () => openModal('qrModal');
+  document.getElementById('btnOpenQrModal').onclick = () => openModal('qrModal');
+  document.getElementById('qrCopyLink').onclick = () => {
+    navigator.clipboard.writeText(document.getElementById('qrUrlText').textContent);
+    showToast('宸插鍒舵墜鏈哄眬鍩熺綉璁块棶鍦板潃');
+  };
+
+  // Open AI Bridge
+  document.getElementById('btnOpenAiBridge').onclick = openAiBridgeModal;
+  document.getElementById('btnTriggerAiForThis').onclick = openAiBridgeModal;
+
+  // View toggle
+  document.querySelectorAll('.view-btn').forEach(btn => {
+    btn.onclick = () => setViewMode(btn.dataset.mode);
+  });
+
+  // Mobile Bottom Nav
+  document.getElementById('mNavTree').onclick = () => setMobileView('tree');
+  document.getElementById('mNavEdit').onclick = () => setMobileView('edit');
+  document.getElementById('mNavPreview').onclick = () => setMobileView('preview');
+  document.getElementById('mNavAi').onclick = () => setMobileView('ai');
+  document.getElementById('mNavInstall').onclick = () => openModal('installGuideModal');
+  sidebarBackdrop.onclick = closeMobileSidebar;
+
+  // Install Guide & Trigger
+  const btnInstallAppPrompt = document.getElementById('btnInstallAppPrompt');
+  if (btnInstallAppPrompt) {
+    btnInstallAppPrompt.onclick = () => openModal('installGuideModal');
+  }
+  const btnNativeInstallTrigger = document.getElementById('btnNativeInstallTrigger');
+  if (btnNativeInstallTrigger) {
+    btnNativeInstallTrigger.onclick = async () => {
+      if (deferredPrompt) {
+        deferredPrompt.prompt();
+        const { outcome } = await deferredPrompt.userChoice;
+        if (outcome === 'accepted') {
+          showToast('搴旂敤姝ｅ湪瀹夎鍒版偍鐨勬闈紒');
+        }
+        deferredPrompt = null;
+      } else {
+        showToast('璇锋牴鎹笅鏂硅鏄庡湪鎵嬫満娴忚鍣ㄨ彍鍗曚腑閫夋嫨銆屾坊鍔犲埌涓诲睆骞曘€嶆垨銆屽畨瑁呭簲鐢ㄣ€?);
+      }
+    };
+  }
+
+  // Search filter
+  searchInput.addEventListener('input', () => {
+    loadTree(searchInput.value.trim());
+  });
+
+  // Save button
+  btnSaveFile.onclick = saveFile;
+}
+
+// App Entry
+let deferredPrompt = null;
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredPrompt = e;
+  const btnTrigger = document.getElementById('btnNativeInstallTrigger');
+  if (btnTrigger) {
+    btnTrigger.textContent = '鈿?妫€娴嬪埌鏀寔鐩存帴瀹夎锛岀珛鍗冲畨瑁?;
+  }
+});
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch((err) => {
+      console.log('SW reg error:', err);
+    });
+  });
+}
+
+// Capacitor native app: server connection setup
+async function setupCapacitorServerConnection() {
+  const isCapacitor = window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform();
+  if (!isCapacitor) return;
+
+  // If no saved server URL, show config modal
+  let savedUrl = localStorage.getItem('ai_kb_server_url');
+  if (!savedUrl) {
+    savedUrl = prompt(
+      '欢迎使用 AI 通用知识库！\n\n' +
+      '请输入电脑端服务器地址（确保手机与电脑连接同一网络）：\n' +
+      '示例：http://192.168.1.100:3000',
+      'http://192.168.1.100:3000'
+    );
+    if (savedUrl) {
+      // Remove trailing slash
+      savedUrl = savedUrl.replace(/\/+$/, '');
+      localStorage.setItem('ai_kb_server_url', savedUrl);
+    }
+  }
+  if (savedUrl) {
+    API_BASE = savedUrl;
+  }
+}
+
+window.addEventListener('DOMContentLoaded', async () => {
+  await setupCapacitorServerConnection();
+  setupEditor();
+  setupModals();
+  setupAiBridge();
+  await initStatus();
+  await loadTree();
+  await loadFile('INDEX.md');
+});
+
+
