@@ -8,8 +8,8 @@ function detectApiBase() {
   if (isCapacitor) {
     const saved = localStorage.getItem('ai_kb_server_url');
     if (saved) return saved;
-    // Pre-populate with PC's current IP
-    return 'http://172.17.195.129:3000';
+    // Default to the live Render cloud server URL
+    return 'https://ai-knowledge-base-drro.onrender.com';
   }
   return '';
 }
@@ -779,7 +779,7 @@ if ('serviceWorker' in navigator) {
 
 function openServerConfigModal() {
   const input = document.getElementById('serverUrlInput');
-  if (input) input.value = API_BASE || localStorage.getItem('ai_kb_server_url') || 'http://172.17.195.129:3000';
+  if (input) input.value = API_BASE || localStorage.getItem('ai_kb_server_url') || 'https://ai-knowledge-base-drro.onrender.com';
   const resultDiv = document.getElementById('serverConnTestResult');
   if (resultDiv) resultDiv.innerHTML = '';
   openModal('serverConfigModal');
