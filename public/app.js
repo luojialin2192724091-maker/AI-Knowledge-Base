@@ -1,14 +1,10 @@
 ﻿// AI Knowledge App Frontend Logic
 
-// Auto-detect API base URL:
-// - In Capacitor native app: use configured server or prompt user
-// - In browser on same origin: use relative paths (empty string)
 function detectApiBase() {
   const isCapacitor = window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform();
   if (isCapacitor) {
     const saved = localStorage.getItem('ai_kb_server_url');
     if (saved) return saved;
-    // Default to the live Render cloud server URL
     return 'https://ai-knowledge-base-drro.onrender.com';
   }
   return '';
@@ -20,7 +16,7 @@ function apiUrl(path) {
   return API_BASE ? `${API_BASE}${path}` : path;
 }
 
-async function safeFetch(url, options = {}, timeoutMs = 3500) {
+async function safeFetch(url, options = {}, timeoutMs = 4500) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -38,7 +34,7 @@ let currentContent = '';
 let isDirty = false;
 let treeData = [];
 let serverInfo = null;
-let currentViewMode = 'split'; // 'split', 'edit', 'preview'
+let currentViewMode = 'split';
 
 // DOM Elements
 const sidebar = document.getElementById('sidebar');
@@ -57,9 +53,10 @@ const previewPane = document.getElementById('previewPane');
 // Toast helper
 function showToast(msg, type = 'success') {
   const container = document.getElementById('toastContainer');
+  if (!container) return;
   const toast = document.createElement('div');
   toast.className = `toast ${type}`;
-  toast.innerHTML = `<span>${type === 'success' ? '鉁? : '鈿狅笍'}</span><span>${msg}</span>`;
+  toast.innerHTML = `<span>${type === 'success' ? '✅' : '⚠️'}</span><span>${msg}</span>`;
   container.appendChild(toast);
   setTimeout(() => {
     toast.style.opacity = '0';
@@ -75,7 +72,7 @@ async function initStatus() {
     const data = await res.json();
     serverInfo = data;
     const badgeIp = document.getElementById('badgeIp');
-    if (badgeIp) badgeIp.textContent = data.primaryIp;
+    if (badgeIp) badgeIp.textContent = data.primaryIp || '云端已就绪';
     const qrImg = document.getElementById('qrCodeImg');
     if (qrImg) qrImg.src = data.qrCodeDataUrl;
     const qrText = document.getElementById('qrUrlText');
@@ -94,8 +91,8 @@ function renderTreeNode(node, query = '') {
     const titleEl = document.createElement('div');
     titleEl.className = 'tree-folder-title';
     titleEl.innerHTML = `
-      <span class="folder-arrow expanded">鈻?/span>
-      <span>馃搧</span>
+      <span class="folder-arrow expanded">▶</span>
+      <span>📁</span>
       <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${node.name}</span>
     `;
 
@@ -120,7 +117,7 @@ function renderTreeNode(node, query = '') {
       const arrow = titleEl.querySelector('.folder-arrow');
       const isHidden = childrenContainer.style.display === 'none';
       childrenContainer.style.display = isHidden ? 'block' : 'none';
-      arrow.classList.toggle('expanded', isHidden);
+      if (arrow) arrow.classList.toggle('expanded', isHidden);
     };
 
     wrapper.appendChild(titleEl);
@@ -135,10 +132,10 @@ function renderTreeNode(node, query = '') {
     const itemEl = document.createElement('div');
     itemEl.className = `tree-file-item ${node.relPath === currentPath ? 'active' : ''}`;
     
-    let icon = '馃搫';
-    if (node.ext === '.pdf') icon = '馃摃';
-    else if (['.png', '.jpg', '.jpeg', '.svg'].includes(node.ext)) icon = '馃柤锔?;
-    else if (['.py', '.js', '.sh'].includes(node.ext)) icon = '馃捇';
+    let icon = '📄';
+    if (node.ext === '.pdf') icon = '📕';
+    else if (['.png', '.jpg', '.jpeg', '.svg'].includes(node.ext)) icon = '🖼️';
+    else if (['.py', '.js', '.sh'].includes(node.ext)) icon = '💻';
 
     itemEl.innerHTML = `
       <div class="file-name-group">
@@ -150,7 +147,6 @@ function renderTreeNode(node, query = '') {
 
     itemEl.onclick = () => {
       loadFile(node.relPath);
-      // Close sidebar on mobile
       closeMobileSidebar();
     };
 
@@ -164,10 +160,12 @@ async function loadTree(query = '') {
     const data = await res.json();
     if (data.success) {
       treeData = data.tree;
-      fileTreeContainer.innerHTML = '';
-      for (const item of treeData) {
-        const el = renderTreeNode(item, query);
-        if (el) fileTreeContainer.appendChild(el);
+      if (fileTreeContainer) {
+        fileTreeContainer.innerHTML = '';
+        for (const item of treeData) {
+          const el = renderTreeNode(item, query);
+          if (el) fileTreeContainer.appendChild(el);
+        }
       }
     }
   } catch (err) {
@@ -190,8 +188,8 @@ async function loadFile(relPath) {
     }
 
     currentPath = relPath;
-    currentFileName.textContent = data.name;
-    breadcrumbArea.innerHTML = `<span>鐭ヨ瘑搴?/span> <span>/</span> <span class="current">${relPath}</span>`;
+    if (currentFileName) currentFileName.textContent = data.name;
+    if (breadcrumbArea) breadcrumbArea.innerHTML = `<span>知识库</span> <span>/</span> <span class="current">${relPath}</span>`;
 
     // Highlight active in tree
     document.querySelectorAll('.tree-file-item').forEach(el => el.classList.remove('active'));
@@ -200,64 +198,97 @@ async function loadFile(relPath) {
     });
 
     if (data.binary) {
-      fileEditor.value = `[浜岃繘鍒?濯掍綋鏂囦欢]: ${data.name}\n璺緞: ${data.path}\n棰勮鍦板潃: ${data.url}`;
-      fileEditor.disabled = true;
-      if (data.ext === '.pdf') {
-        previewContent.innerHTML = `
-          <h2>馃摃 PDF 鏂囦欢棰勮</h2>
-          <p>鏂囦欢宸插瓨鍌ㄥ湪锛?code>${data.path}</code></p>
-          <iframe src="${data.url}" style="width:100%; height:600px; border:1px solid var(--border-color); border-radius:8px;"></iframe>
-        `;
-      } else {
-        previewContent.innerHTML = `
-          <h2>馃柤锔?鍥剧墖棰勮</h2>
-          <p>鐩稿寮曠敤璺緞锛?code>../${data.path}</code></p>
-          <img src="${data.url}" style="max-width:100%; border-radius:8px;" />
-        `;
+      if (fileEditor) {
+        fileEditor.value = `[二进制/媒体文件]: ${data.name}\n路径: ${data.path}\n预览地址: ${data.url}`;
+        fileEditor.disabled = true;
+      }
+      if (previewContent) {
+        if (data.ext === '.pdf') {
+          previewContent.innerHTML = `
+            <h2>📕 PDF 文件预览</h2>
+            <p>文件已存储在：<code>${data.path}</code></p>
+            <iframe src="${data.url}" style="width:100%; height:600px; border:1px solid var(--border-color); border-radius:8px;"></iframe>
+          `;
+        } else {
+          previewContent.innerHTML = `
+            <h2>🖼️ 图片预览</h2>
+            <p>相对引用路径：<code>../${data.path}</code></p>
+            <img src="${data.url}" style="max-width:100%; border-radius:8px;" />
+          `;
+        }
       }
       isDirty = false;
       updateSaveIndicator();
       return;
     }
 
-    fileEditor.disabled = false;
-    currentContent = data.content;
-    fileEditor.value = currentContent;
+    if (fileEditor) {
+      fileEditor.disabled = false;
+      currentContent = data.content;
+      fileEditor.value = currentContent;
+    }
     isDirty = false;
     updateSaveIndicator();
     updatePreview();
 
-    // On mobile, auto switch to preview
     if (window.innerWidth <= 820) {
       setMobileView('preview');
     }
   } catch (err) {
-    showToast('连接电脑资料库超时，请检查网络', 'error');
+    showToast('未能连接到知识库服务器', 'error');
     if (window.innerWidth <= 820) {
       setMobileView('preview');
-      previewContent.innerHTML = `
-        <div style="text-align: center; padding: 40px 16px;">
-          <div style="font-size: 52px; margin-bottom: 16px;">🔌</div>
-          <h3 style="color:#f0f6fc; margin-bottom: 8px;">未连接到电脑服务器</h3>
-          <p style="color: var(--text-muted); font-size: 13px; line-height: 1.6; margin-bottom: 24px;">
-            请确保手机已连接电脑热点或同一 Wi-Fi。<br>
-            当前尝试连接：<code>${API_BASE || '未设置'}</code>
-          </p>
-          <button class="btn-action primary" id="btnRetryConnect" style="margin: 0 auto; padding: 12px 24px; font-size: 14px; justify-content: center;">
-            ⚙️ 设置 / 重新连接电脑 IP
-          </button>
-        </div>
-      `;
-      const btnRetry = document.getElementById('btnRetryConnect');
-      if (btnRetry) btnRetry.onclick = openServerConfigModal;
+      renderConnectionGuideCard();
     }
+  }
+}
+
+function renderConnectionGuideCard() {
+  if (!previewContent) return;
+  previewContent.innerHTML = `
+    <div style="text-align: center; padding: 24px 12px;">
+      <div style="font-size: 50px; margin-bottom: 12px;">🔌</div>
+      <h2 style="color: #f0f6fc; font-size: 19px; margin-bottom: 8px;">未连上电脑资料库</h2>
+      <div style="background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.35); border-radius: 8px; padding: 12px; margin: 14px 0; text-align: left; font-size: 13px; color: #fca5a5; line-height: 1.6;">
+        <b>⚠️ 当前尝试连接：</b><br>
+        <code>${API_BASE || '未配置'}</code><br>
+        <b>诊断提示：</b>请检查网络是否畅通，或确认服务地址是否正确。
+      </div>
+      <div style="background: rgba(255, 255, 255, 0.04); border-radius: 8px; padding: 14px; text-align: left; font-size: 13px; color: var(--text-muted); line-height: 1.7; margin-bottom: 20px;">
+        <b>💡 云端公网连接：</b><br>
+        我们已为您在云端部署了专属地址：<br>
+        <code>https://ai-knowledge-base-drro.onrender.com</code><br>
+        点击下方按钮保存此地址，手机在 5G 下也能全球直连！
+      </div>
+      <button class="btn-action primary" id="btnGuideRetry" style="width: 100%; justify-content: center; padding: 12px; font-size: 15px; margin-bottom: 10px;">
+        🔄 使用云端地址重新连接
+      </button>
+      <button class="btn-action" id="btnGuideChangeIp" style="width: 100%; justify-content: center; padding: 10px; font-size: 13px;">
+        ⚙️ 自定义输入服务器地址
+      </button>
+    </div>
+  `;
+  const btnRetry = document.getElementById('btnGuideRetry');
+  if (btnRetry) {
+    btnRetry.onclick = async () => {
+      API_BASE = 'https://ai-knowledge-base-drro.onrender.com';
+      localStorage.setItem('ai_kb_server_url', API_BASE);
+      showToast('正在连接云端服务器...');
+      await initStatus();
+      await loadTree();
+      await loadFile('INDEX.md');
+    };
+  }
+  const btnChange = document.getElementById('btnGuideChangeIp');
+  if (btnChange) {
+    btnChange.onclick = openServerConfigModal;
   }
 }
 
 // 4. Update Markdown Preview
 function updatePreview() {
+  if (!fileEditor || !previewContent) return;
   const raw = fileEditor.value;
-  // Rewrite relative asset paths like ../05_Assets_and_Images/ to /assets/ so browser previews them
   const processed = raw.replace(/\.\.\/05_Assets_and_Images\//g, '/assets/');
 
   if (window.marked) {
@@ -273,10 +304,10 @@ function updatePreview() {
 
 // 5. Save File
 async function saveFile() {
-  if (fileEditor.disabled) return;
+  if (!fileEditor || fileEditor.disabled) return;
   try {
-    saveIndicator.textContent = '淇濆瓨涓?..';
-    const res = await fetch(apiUrl('/api/file'), {
+    if (saveIndicator) saveIndicator.textContent = '保存中...';
+    const res = await safeFetch(apiUrl('/api/file'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -289,24 +320,25 @@ async function saveFile() {
       currentContent = fileEditor.value;
       isDirty = false;
       updateSaveIndicator();
-      showToast('鏂囦欢淇濆瓨鎴愬姛锛両NDEX.md 宸插悓姝ユ洿鏂?);
-      loadTree(searchInput.value);
+      showToast('文件保存成功！INDEX.md 已同步更新');
+      loadTree(searchInput ? searchInput.value : '');
     } else {
-      showToast(data.error || '淇濆瓨澶辫触', 'error');
-      saveIndicator.textContent = '淇濆瓨鍑洪敊';
+      showToast(data.error || '保存失败', 'error');
+      if (saveIndicator) saveIndicator.textContent = '保存出错';
     }
   } catch (err) {
-    showToast('缃戠粶閿欒锛屼繚瀛樺け璐?, 'error');
-    saveIndicator.textContent = '淇濆瓨鍑洪敊';
+    showToast('网络错误，保存失败', 'error');
+    if (saveIndicator) saveIndicator.textContent = '保存出错';
   }
 }
 
 function updateSaveIndicator() {
+  if (!saveIndicator) return;
   if (isDirty) {
-    saveIndicator.textContent = '鈼?鏈夋湭淇濆瓨鏀瑰姩';
+    saveIndicator.textContent = '● 有未保存改动';
     saveIndicator.style.color = 'var(--warning)';
   } else {
-    saveIndicator.textContent = '宸叉槸鏈€鏂?;
+    saveIndicator.textContent = '已是最新';
     saveIndicator.style.color = 'var(--text-dim)';
   }
 }
@@ -318,6 +350,7 @@ function setViewMode(mode) {
     btn.classList.toggle('active', btn.dataset.mode === mode);
   });
 
+  if (!editorPane || !previewPane) return;
   if (mode === 'edit') {
     editorPane.style.display = 'flex';
     previewPane.style.display = 'none';
@@ -334,20 +367,20 @@ function setViewMode(mode) {
 // 7. Mobile Navigation
 function setMobileView(view) {
   document.querySelectorAll('.mobile-nav-item').forEach(item => item.classList.remove('active'));
-  editorPane.classList.remove('mobile-active');
-  previewPane.classList.remove('mobile-hidden');
+  if (editorPane) editorPane.classList.remove('mobile-active');
+  if (previewPane) previewPane.classList.remove('mobile-hidden');
 
   if (view === 'tree') {
     const el = document.getElementById('mNavTree');
     if (el) el.classList.add('active');
-    sidebar.classList.add('open');
-    sidebarBackdrop.classList.add('open');
+    if (sidebar) sidebar.classList.add('open');
+    if (sidebarBackdrop) sidebarBackdrop.classList.add('open');
   } else if (view === 'edit') {
     const el = document.getElementById('mNavEdit');
     if (el) el.classList.add('active');
     closeMobileSidebar();
-    editorPane.classList.add('mobile-active');
-    previewPane.classList.add('mobile-hidden');
+    if (editorPane) editorPane.classList.add('mobile-active');
+    if (previewPane) previewPane.classList.add('mobile-hidden');
   } else if (view === 'preview') {
     const el = document.getElementById('mNavPreview');
     if (el) el.classList.add('active');
@@ -367,12 +400,13 @@ function setMobileView(view) {
 }
 
 function closeMobileSidebar() {
-  sidebar.classList.remove('open');
-  sidebarBackdrop.classList.remove('open');
+  if (sidebar) sidebar.classList.remove('open');
+  if (sidebarBackdrop) sidebarBackdrop.classList.remove('open');
 }
 
 // 8. Editor Shortcuts & Toolbar
 function insertAtCursor(before, after = '') {
+  if (!fileEditor) return;
   const start = fileEditor.selectionStart;
   const end = fileEditor.selectionEnd;
   const text = fileEditor.value;
@@ -388,13 +422,13 @@ function insertAtCursor(before, after = '') {
 }
 
 function setupEditor() {
+  if (!fileEditor) return;
   fileEditor.addEventListener('input', () => {
     isDirty = fileEditor.value !== currentContent;
     updateSaveIndicator();
     updatePreview();
   });
 
-  // Tab key indent
   fileEditor.addEventListener('keydown', (e) => {
     if (e.key === 'Tab') {
       e.preventDefault();
@@ -411,7 +445,6 @@ function setupEditor() {
     }
   });
 
-  // Toolbar actions
   document.querySelectorAll('.tool-btn').forEach(btn => {
     btn.onclick = () => {
       const cmd = btn.dataset.cmd;
@@ -423,17 +456,17 @@ function setupEditor() {
       else if (cmd === 'quote') insertAtCursor('> ');
       else if (cmd === 'code') insertAtCursor('`', '`');
       else if (cmd === 'codeblock') insertAtCursor('```\n', '\n```');
-      else if (cmd === 'table') insertAtCursor('\n| 鍒? | 鍒? |\n| :--- | :--- |\n| 鍐呭1 | 鍐呭2 |\n');
-      else if (cmd === 'link') insertAtCursor('[閾炬帴鏂囧瓧](', ')');
+      else if (cmd === 'table') insertAtCursor('\n| 列1 | 列2 |\n| :--- | :--- |\n| 内容1 | 内容2 |\n');
+      else if (cmd === 'link') insertAtCursor('[链接文字](', ')');
       else if (cmd === 'image') openModal('uploadImgModal');
       else if (cmd === 'copy-rel') {
-        navigator.clipboard.writeText(`[${currentFileName.textContent}](${currentPath})`);
-        showToast('宸插鍒舵枃妗ｇ浉瀵硅矾寰勫紩鐢?);
+        const name = currentFileName ? currentFileName.textContent : '文档';
+        navigator.clipboard.writeText(`[${name}](${currentPath})`);
+        showToast('已复制文档相对路径引用');
       }
     };
   });
 
-  // Drag and drop image upload right into editor
   fileEditor.addEventListener('dragover', (e) => e.preventDefault());
   fileEditor.addEventListener('drop', async (e) => {
     e.preventDefault();
@@ -445,7 +478,6 @@ function setupEditor() {
     }
   });
 
-  // Paste image directly
   fileEditor.addEventListener('paste', async (e) => {
     if (e.clipboardData && e.clipboardData.items) {
       for (const item of e.clipboardData.items) {
@@ -453,7 +485,7 @@ function setupEditor() {
           const file = item.getAsFile();
           if (file) {
             e.preventDefault();
-            await uploadImageFile(file, '鍓创鏉挎彃鍥?);
+            await uploadImageFile(file, '剪贴板插图');
           }
         }
       }
@@ -463,18 +495,19 @@ function setupEditor() {
 
 // 9. Modals Management
 function openModal(modalId) {
-  document.getElementById(modalId).classList.add('open');
+  const modal = document.getElementById(modalId);
+  if (modal) modal.classList.add('open');
 }
 
 function closeModal(modalId) {
-  document.getElementById(modalId).classList.remove('open');
+  const modal = document.getElementById(modalId);
+  if (modal) modal.classList.remove('open');
 }
 
 document.querySelectorAll('[data-close]').forEach(btn => {
   btn.onclick = () => closeModal(btn.dataset.close);
 });
 
-// Close modal on outside click
 document.querySelectorAll('.modal-overlay').forEach(modal => {
   modal.onclick = (e) => {
     if (e.target === modal) closeModal(modal.id);
@@ -483,7 +516,8 @@ document.querySelectorAll('.modal-overlay').forEach(modal => {
 
 // 10. AI Bridge Logic
 function openAiBridgeModal() {
-  document.getElementById('aiTargetDocs').value = currentPath;
+  const targetDocsInput = document.getElementById('aiTargetDocs');
+  if (targetDocsInput) targetDocsInput.value = currentPath;
   openModal('aiBridgeModal');
 }
 
@@ -496,61 +530,69 @@ function setupAiBridge() {
   const btnSaveAiDraft = document.getElementById('btnSaveAiDraft');
   const btnOverwriteCurrent = document.getElementById('btnOverwriteCurrent');
 
-  tabPackage.onclick = () => {
-    tabPackage.classList.add('active');
-    tabWriteback.classList.remove('active');
-    tabPackageContent.style.display = 'block';
-    tabWritebackContent.style.display = 'none';
-    btnCopyAiContext.style.display = 'inline-block';
-    btnSaveAiDraft.style.display = 'none';
-    btnOverwriteCurrent.style.display = 'none';
-  };
+  if (tabPackage && tabWriteback) {
+    tabPackage.onclick = () => {
+      tabPackage.classList.add('active');
+      tabWriteback.classList.remove('active');
+      if (tabPackageContent) tabPackageContent.style.display = 'block';
+      if (tabWritebackContent) tabWritebackContent.style.display = 'none';
+      if (btnCopyAiContext) btnCopyAiContext.style.display = 'inline-block';
+      if (btnSaveAiDraft) btnSaveAiDraft.style.display = 'none';
+      if (btnOverwriteCurrent) btnOverwriteCurrent.style.display = 'none';
+    };
 
-  tabWriteback.onclick = () => {
-    tabWriteback.classList.add('active');
-    tabPackage.classList.remove('active');
-    tabPackageContent.style.display = 'none';
-    tabWritebackContent.style.display = 'block';
-    btnCopyAiContext.style.display = 'none';
-    btnSaveAiDraft.style.display = 'inline-block';
-    btnOverwriteCurrent.style.display = 'inline-block';
-  };
+    tabWriteback.onclick = () => {
+      tabWriteback.classList.add('active');
+      tabPackage.classList.remove('active');
+      if (tabPackageContent) tabPackageContent.style.display = 'none';
+      if (tabWritebackContent) tabWritebackContent.style.display = 'block';
+      if (btnCopyAiContext) btnCopyAiContext.style.display = 'none';
+      if (btnSaveAiDraft) btnSaveAiDraft.style.display = 'inline-block';
+      if (btnOverwriteCurrent) btnOverwriteCurrent.style.display = 'inline-block';
+    };
+  }
 
-  btnCopyAiContext.onclick = async () => {
-    try {
-      const userPrompt = document.getElementById('aiPromptCustom').value.trim();
-      const res = await fetch(apiUrl('/api/ai/package'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          paths: [currentPath],
-          userPrompt
-        })
-      });
-      const data = await res.json();
-      if (data.success) {
-        await navigator.clipboard.writeText(data.context);
-        showToast('宸插鍒跺畬鏁?Context锛佸彲鐩存帴绮樿创杩?DeepSeek/璞嗗寘绛?);
-        closeModal('aiBridgeModal');
-      } else {
-        showToast('鎵撳寘澶辫触: ' + data.error, 'error');
+  if (btnCopyAiContext) {
+    btnCopyAiContext.onclick = async () => {
+      try {
+        const promptInput = document.getElementById('aiPromptCustom');
+        const userPrompt = promptInput ? promptInput.value.trim() : '';
+        const res = await safeFetch(apiUrl('/api/ai/package'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            paths: [currentPath],
+            userPrompt
+          })
+        });
+        const data = await res.json();
+        if (data.success) {
+          await navigator.clipboard.writeText(data.context);
+          showToast('已复制完整 Context！可直接粘贴进 DeepSeek/豆包等');
+          closeModal('aiBridgeModal');
+        } else {
+          showToast('打包失败: ' + data.error, 'error');
+        }
+      } catch (err) {
+        showToast('打包上下文失败', 'error');
       }
-    } catch (err) {
-      showToast('鎵撳寘涓婁笅鏂囧け璐?, 'error');
-    }
-  };
+    };
+  }
 
   async function handleWriteback(mode) {
-    const content = document.getElementById('aiResponseText').value.trim();
+    const respArea = document.getElementById('aiResponseText');
+    const content = respArea ? respArea.value.trim() : '';
     if (!content) {
-      showToast('璇峰厛绮樿创 AI 鍥炲鐨勫唴瀹?, 'error');
+      showToast('请先粘贴 AI 回复的内容', 'error');
       return;
     }
-    const title = document.getElementById('aiDraftTitle').value.trim() || 'AI鍥炲鑽夌';
-    const aiModel = document.getElementById('aiModelName').value.trim() || '澶栭儴AI鍔╂墜';
+    const titleInput = document.getElementById('aiDraftTitle');
+    const title = (titleInput && titleInput.value.trim()) || 'AI回复草稿';
+    const modelInput = document.getElementById('aiModelName');
+    const aiModel = (modelInput && modelInput.value.trim()) || '外部AI助手';
 
     try {
-      const res = await fetch(apiUrl('/api/ai/writeback'), {
+      const res = await safeFetch(apiUrl('/api/ai/writeback'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -563,9 +605,9 @@ function setupAiBridge() {
       });
       const data = await res.json();
       if (data.success) {
-        showToast(mode === 'overwrite' ? '宸叉垚鍔熻鐩栧綋鍓嶆枃妗ｏ紒' : `宸插瓨鍏ヨ崏绋跨: ${data.savedPath}`);
+        showToast(mode === 'overwrite' ? '已成功覆盖当前文档！' : `已存入草稿箱: ${data.savedPath}`);
         closeModal('aiBridgeModal');
-        document.getElementById('aiResponseText').value = '';
+        if (respArea) respArea.value = '';
         loadTree();
         if (mode === 'overwrite') {
           loadFile(currentPath);
@@ -573,19 +615,21 @@ function setupAiBridge() {
           loadFile(data.savedPath);
         }
       } else {
-        showToast('鍏ュ簱澶辫触: ' + data.error, 'error');
+        showToast('入库失败: ' + data.error, 'error');
       }
     } catch (err) {
-      showToast('鍥炲啓鍏ュ簱缃戠粶寮傚父', 'error');
+      showToast('回写入库网络异常', 'error');
     }
   }
 
-  btnSaveAiDraft.onclick = () => handleWriteback('draft');
-  btnOverwriteCurrent.onclick = () => {
-    if (confirm(`纭畾瑕佺洿鎺ヨ鐩栧綋鍓嶆枃妗ｏ紙${currentPath}锛夊悧锛熷缓璁噸澶ф敼鍔ㄥ厛瀛樹负鑽夌銆俙)) {
-      handleWriteback('overwrite');
-    }
-  };
+  if (btnSaveAiDraft) btnSaveAiDraft.onclick = () => handleWriteback('draft');
+  if (btnOverwriteCurrent) {
+    btnOverwriteCurrent.onclick = () => {
+      if (confirm(`确定要直接覆盖当前文档（${currentPath}）吗？建议重大改动先存为草稿。`)) {
+        handleWriteback('overwrite');
+      }
+    };
+  }
 }
 
 // 11. Image Upload Helper
@@ -596,121 +640,142 @@ async function uploadImageFile(file, desc = '', tags = '') {
   formData.append('tags', tags);
 
   try {
-    showToast('姝ｅ湪涓婁紶鍥剧墖骞剁櫥璁扮储寮?..', 'success');
-    const res = await fetch(apiUrl('/api/upload/image'), {
+    showToast('正在上传图片并登记索引...', 'success');
+    const res = await safeFetch(apiUrl('/api/upload/image'), {
       method: 'POST',
       body: formData
     });
     const data = await res.json();
     if (data.success) {
       insertAtCursor(`\n${data.markdownSnippet}\n`);
-      showToast('鍥剧墖涓婁紶鎴愬姛骞跺凡鎻掑叆鍏夋爣澶勶紒');
+      showToast('图片上传成功并已插入光标处！');
       loadTree();
     } else {
-      showToast(data.error || '鍥剧墖涓婁紶澶辫触', 'error');
+      showToast(data.error || '图片上传失败', 'error');
     }
   } catch (err) {
-    showToast('鍥剧墖涓婁紶鍑洪敊', 'error');
+    showToast('图片上传出错', 'error');
   }
 }
 
-// 12. Setup Other Modals & Buttons
+// 12. Setup Modals & Buttons
 function setupModals() {
-  // New Document
-  document.getElementById('btnNewDoc').onclick = () => openModal('newDocModal');
-  document.getElementById('btnConfirmCreateDoc').onclick = async () => {
-    const folder = document.getElementById('newDocFolder').value;
-    let filename = document.getElementById('newDocFilename').value.trim();
-    if (!filename) {
-      showToast('璇疯緭鍏ユ枃浠跺悕', 'error');
-      return;
-    }
-    if (!filename.endsWith('.md')) filename += '.md';
-    const relPath = `${folder}/${filename}`;
+  const btnNewDoc = document.getElementById('btnNewDoc');
+  if (btnNewDoc) btnNewDoc.onclick = () => openModal('newDocModal');
 
-    try {
-      const res = await fetch(apiUrl('/api/file'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          path: relPath,
-          content: `# ${filename.replace('.md', '')}\n\n鍐欎笅鎮ㄧ殑绗竴琛屽唴瀹?..`
-        })
-      });
-      const data = await res.json();
-      if (data.success) {
-        closeModal('newDocModal');
-        document.getElementById('newDocFilename').value = '';
-        showToast('鏂板缓鏂囨。鎴愬姛锛?);
-        await loadTree();
-        loadFile(relPath);
+  const btnConfirmCreateDoc = document.getElementById('btnConfirmCreateDoc');
+  if (btnConfirmCreateDoc) {
+    btnConfirmCreateDoc.onclick = async () => {
+      const folderEl = document.getElementById('newDocFolder');
+      const folder = folderEl ? folderEl.value : '01_Notes_and_Docs/projects';
+      const fileInput = document.getElementById('newDocFilename');
+      let filename = fileInput ? fileInput.value.trim() : '';
+      if (!filename) {
+        showToast('请输入文件名', 'error');
+        return;
       }
-    } catch (e) {
-      showToast('鏂板缓澶辫触', 'error');
-    }
-  };
+      if (!filename.endsWith('.md')) filename += '.md';
+      const relPath = `${folder}/${filename}`;
 
-  // Upload Image Modal
-  document.getElementById('btnUploadImg').onclick = () => openModal('uploadImgModal');
-  document.getElementById('btnConfirmUploadImg').onclick = async () => {
-    const fileInput = document.getElementById('imageFileInput');
-    if (!fileInput.files || fileInput.files.length === 0) {
-      showToast('璇烽€夋嫨瑕佷笂浼犵殑鍥剧墖', 'error');
-      return;
-    }
-    const desc = document.getElementById('imageDescInput').value.trim();
-    const tags = document.getElementById('imageTagsInput').value.trim();
-    await uploadImageFile(fileInput.files[0], desc, tags);
-    closeModal('uploadImgModal');
-    fileInput.value = '';
-    document.getElementById('imageDescInput').value = '';
-  };
-
-  // Upload PDF Modal
-  document.getElementById('btnUploadPdf').onclick = () => openModal('uploadPdfModal');
-  document.getElementById('btnConfirmUploadPdf').onclick = async () => {
-    const fileInput = document.getElementById('pdfFileInput');
-    if (!fileInput.files || fileInput.files.length === 0) {
-      showToast('璇烽€夋嫨 PDF 鏂囦欢', 'error');
-      return;
-    }
-    const formData = new FormData();
-    formData.append('pdf', fileInput.files[0]);
-
-    try {
-      showToast('姝ｅ湪涓婁紶骞惰嚜鍔ㄨВ鏋?PDF 涓虹函鏂囨湰 Markdown...', 'success');
-      const res = await fetch(apiUrl('/api/upload/pdf'), {
-        method: 'POST',
-        body: formData
-      });
-      const data = await res.json();
-      if (data.success) {
-        showToast('PDF 鑷姩鎻愬彇鎴愬姛锛佸凡鐢熸垚瀵瑰簲 Markdown');
-        closeModal('uploadPdfModal');
-        fileInput.value = '';
-        await loadTree();
-        loadFile(data.parsedMdPath);
-      } else {
-        showToast(data.error || 'PDF 瑙ｆ瀽閬囧埌闂', 'error');
+      try {
+        const res = await safeFetch(apiUrl('/api/file'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            path: relPath,
+            content: `# ${filename.replace('.md', '')}\n\n写下您的第一行内容...`
+          })
+        });
+        const data = await res.json();
+        if (data.success) {
+          closeModal('newDocModal');
+          if (fileInput) fileInput.value = '';
+          showToast('新建文档成功！');
+          await loadTree();
+          loadFile(relPath);
+        }
+      } catch (e) {
+        showToast('新建失败', 'error');
       }
-    } catch (err) {
-      showToast('PDF 涓婁紶鍙戠敓閿欒', 'error');
-    }
-  };
+    };
+  }
 
-  // QR Modal
-  document.getElementById('btnServerStatus').onclick = () => openModal('qrModal');
-  document.getElementById('btnOpenQrModal').onclick = () => openModal('qrModal');
-  document.getElementById('qrCopyLink').onclick = () => {
-    navigator.clipboard.writeText(document.getElementById('qrUrlText').textContent);
-    showToast('宸插鍒舵墜鏈哄眬鍩熺綉璁块棶鍦板潃');
-  };
+  const btnUploadImg = document.getElementById('btnUploadImg');
+  if (btnUploadImg) btnUploadImg.onclick = () => openModal('uploadImgModal');
 
-  // Open AI Bridge
-  document.getElementById('btnOpenAiBridge').onclick = openAiBridgeModal;
-  document.getElementById('btnTriggerAiForThis').onclick = openAiBridgeModal;
+  const btnConfirmUploadImg = document.getElementById('btnConfirmUploadImg');
+  if (btnConfirmUploadImg) {
+    btnConfirmUploadImg.onclick = async () => {
+      const fileInput = document.getElementById('imageFileInput');
+      if (!fileInput || !fileInput.files || fileInput.files.length === 0) {
+        showToast('请选择要上传的图片', 'error');
+        return;
+      }
+      const descInput = document.getElementById('imageDescInput');
+      const desc = descInput ? descInput.value.trim() : '';
+      const tagsInput = document.getElementById('imageTagsInput');
+      const tags = tagsInput ? tagsInput.value.trim() : '';
+      await uploadImageFile(fileInput.files[0], desc, tags);
+      closeModal('uploadImgModal');
+      fileInput.value = '';
+      if (descInput) descInput.value = '';
+    };
+  }
 
-  // View toggle
+  const btnUploadPdf = document.getElementById('btnUploadPdf');
+  if (btnUploadPdf) btnUploadPdf.onclick = () => openModal('uploadPdfModal');
+
+  const btnConfirmUploadPdf = document.getElementById('btnConfirmUploadPdf');
+  if (btnConfirmUploadPdf) {
+    btnConfirmUploadPdf.onclick = async () => {
+      const fileInput = document.getElementById('pdfFileInput');
+      if (!fileInput || !fileInput.files || fileInput.files.length === 0) {
+        showToast('请选择 PDF 文件', 'error');
+        return;
+      }
+      const formData = new FormData();
+      formData.append('pdf', fileInput.files[0]);
+
+      try {
+        showToast('正在上传并自动解析 PDF 为纯文本 Markdown...', 'success');
+        const res = await safeFetch(apiUrl('/api/upload/pdf'), {
+          method: 'POST',
+          body: formData
+        });
+        const data = await res.json();
+        if (data.success) {
+          showToast('PDF 自动提取成功！已生成对应 Markdown');
+          closeModal('uploadPdfModal');
+          fileInput.value = '';
+          await loadTree();
+          loadFile(data.parsedMdPath);
+        } else {
+          showToast(data.error || 'PDF 解析遇到问题', 'error');
+        }
+      } catch (err) {
+        showToast('PDF 上传发生错误', 'error');
+      }
+    };
+  }
+
+  const btnServerStatus = document.getElementById('btnServerStatus');
+  if (btnServerStatus) btnServerStatus.onclick = () => openModal('qrModal');
+  const btnOpenQrModal = document.getElementById('btnOpenQrModal');
+  if (btnOpenQrModal) btnOpenQrModal.onclick = () => openModal('qrModal');
+  const qrCopyLink = document.getElementById('qrCopyLink');
+  if (qrCopyLink) {
+    qrCopyLink.onclick = () => {
+      const qrUrl = document.getElementById('qrUrlText');
+      if (qrUrl) navigator.clipboard.writeText(qrUrl.textContent);
+      showToast('已复制手机访问地址');
+    };
+  }
+
+  const btnOpenAiBridge = document.getElementById('btnOpenAiBridge');
+  if (btnOpenAiBridge) btnOpenAiBridge.onclick = openAiBridgeModal;
+  const btnTriggerAi = document.getElementById('btnTriggerAiForThis');
+  if (btnTriggerAi) btnTriggerAi.onclick = openAiBridgeModal;
+
   document.querySelectorAll('.view-btn').forEach(btn => {
     btn.onclick = () => setViewMode(btn.dataset.mode);
   });
@@ -726,57 +791,18 @@ function setupModals() {
   if (mNavAi) mNavAi.onclick = () => setMobileView('ai');
   const mNavSetting = document.getElementById('mNavSetting');
   if (mNavSetting) mNavSetting.onclick = () => setMobileView('setting');
-  sidebarBackdrop.onclick = closeMobileSidebar;
+  if (sidebarBackdrop) sidebarBackdrop.onclick = closeMobileSidebar;
 
-  // Install Guide & Trigger
-  const btnInstallAppPrompt = document.getElementById('btnInstallAppPrompt');
-  if (btnInstallAppPrompt) {
-    btnInstallAppPrompt.onclick = () => openModal('installGuideModal');
-  }
-  const btnNativeInstallTrigger = document.getElementById('btnNativeInstallTrigger');
-  if (btnNativeInstallTrigger) {
-    btnNativeInstallTrigger.onclick = async () => {
-      if (deferredPrompt) {
-        deferredPrompt.prompt();
-        const { outcome } = await deferredPrompt.userChoice;
-        if (outcome === 'accepted') {
-          showToast('搴旂敤姝ｅ湪瀹夎鍒版偍鐨勬闈紒');
-        }
-        deferredPrompt = null;
-      } else {
-        showToast('璇锋牴鎹笅鏂硅鏄庡湪鎵嬫満娴忚鍣ㄨ彍鍗曚腑閫夋嫨銆屾坊鍔犲埌涓诲睆骞曘€嶆垨銆屽畨瑁呭簲鐢ㄣ€?);
-      }
-    };
-  }
-
-  // Search filter
-  searchInput.addEventListener('input', () => {
-    loadTree(searchInput.value.trim());
-  });
-
-  // Save button
-  btnSaveFile.onclick = saveFile;
-}
-
-// App Entry
-let deferredPrompt = null;
-window.addEventListener('beforeinstallprompt', (e) => {
-  e.preventDefault();
-  deferredPrompt = e;
-  const btnTrigger = document.getElementById('btnNativeInstallTrigger');
-  if (btnTrigger) {
-    btnTrigger.textContent = '鈿?妫€娴嬪埌鏀寔鐩存帴瀹夎锛岀珛鍗冲畨瑁?;
-  }
-});
-
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch((err) => {
-      console.log('SW reg error:', err);
+  if (searchInput) {
+    searchInput.addEventListener('input', () => {
+      loadTree(searchInput.value.trim());
     });
-  });
+  }
+
+  if (btnSaveFile) btnSaveFile.onclick = saveFile;
 }
 
+// 13. Server Config Modal
 function openServerConfigModal() {
   const input = document.getElementById('serverUrlInput');
   if (input) input.value = API_BASE || localStorage.getItem('ai_kb_server_url') || 'https://ai-knowledge-base-drro.onrender.com';
@@ -801,16 +827,16 @@ function setupServerConfigModal() {
         return;
       }
       if (!target.startsWith('http://') && !target.startsWith('https://')) {
-        target = 'http://' + target;
+        target = 'https://' + target;
       }
 
-      resultDiv.innerHTML = `<span style="color: #60a5fa;">⏳ 正在测试连接 ${target}...</span>`;
+      if (resultDiv) resultDiv.innerHTML = `<span style="color: #60a5fa;">⏳ 正在测试连接 ${target}...</span>`;
 
       try {
-        const testRes = await fetch(`${target}/api/status`, { signal: AbortSignal.timeout(4000) });
+        const testRes = await safeFetch(`${target}/api/status`, {}, 4000);
         const data = await testRes.json();
         if (data.status === 'ok') {
-          resultDiv.innerHTML = `<span style="color: var(--success);">✅ 成功连接到电脑资料库！</span>`;
+          if (resultDiv) resultDiv.innerHTML = `<span style="color: var(--success);">✅ 成功连接到资料库服务！</span>`;
           API_BASE = target;
           localStorage.setItem('ai_kb_server_url', target);
           showToast('服务器连接成功！');
@@ -820,18 +846,29 @@ function setupServerConfigModal() {
             loadFile('INDEX.md');
           }, 800);
         } else {
-          resultDiv.innerHTML = `<span style="color: var(--danger);">❌ 服务器响应异常: ${JSON.stringify(data)}</span>`;
+          if (resultDiv) resultDiv.innerHTML = `<span style="color: var(--danger);">❌ 服务器返回异常响应</span>`;
         }
       } catch (err) {
-        resultDiv.innerHTML = `
-          <div style="color: var(--danger); line-height: 1.5;">
-            ❌ 无法连接到电脑 (${err.message})<br>
-            <span style="font-size:11px; color:var(--text-muted);">请确认：1. 电脑端服务已启动；2. 手机与电脑在同一 Wi-Fi 或热点。</span>
-          </div>
-        `;
+        if (resultDiv) {
+          resultDiv.innerHTML = `
+            <div style="color: var(--danger); line-height: 1.5;">
+              ❌ 无法连接 (${err.message})<br>
+              <span style="font-size:11px; color:var(--text-muted);">建议填写云端地址：https://ai-knowledge-base-drro.onrender.com</span>
+            </div>
+          `;
+        }
       }
     };
   }
+}
+
+// App Entry
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch((err) => {
+      console.log('SW reg error:', err);
+    });
+  });
 }
 
 window.addEventListener('DOMContentLoaded', async () => {
@@ -846,5 +883,3 @@ window.addEventListener('DOMContentLoaded', async () => {
   await loadTree();
   await loadFile('INDEX.md');
 });
-
-
