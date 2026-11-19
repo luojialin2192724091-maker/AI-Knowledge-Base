@@ -4,16 +4,13 @@
 // - In Capacitor native app: use configured server or prompt user
 // - In browser on same origin: use relative paths (empty string)
 function detectApiBase() {
-  // Check if running inside Capacitor native shell
   const isCapacitor = window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform();
   if (isCapacitor) {
-    // Try to load saved server URL from localStorage
     const saved = localStorage.getItem('ai_kb_server_url');
     if (saved) return saved;
-    // Default: prompt user on first launch (handled in init)
-    return '';
+    // Pre-populate with PC's current IP
+    return 'http://172.17.195.129:3000';
   }
-  // Browser mode: API is on same origin
   return '';
 }
 
@@ -214,12 +211,30 @@ async function loadFile(relPath) {
     updateSaveIndicator();
     updatePreview();
 
-    // On mobile, auto switch to editor or preview
+    // On mobile, auto switch to preview
     if (window.innerWidth <= 820) {
-      setMobileView('edit');
+      setMobileView('preview');
     }
   } catch (err) {
-    showToast('鍔犺浇鏂囦欢澶辫触', 'error');
+    showToast('连接电脑资料库超时，请检查网络', 'error');
+    if (window.innerWidth <= 820) {
+      setMobileView('preview');
+      previewContent.innerHTML = `
+        <div style="text-align: center; padding: 40px 16px;">
+          <div style="font-size: 52px; margin-bottom: 16px;">🔌</div>
+          <h3 style="color:#f0f6fc; margin-bottom: 8px;">未连接到电脑服务器</h3>
+          <p style="color: var(--text-muted); font-size: 13px; line-height: 1.6; margin-bottom: 24px;">
+            请确保手机已连接电脑热点或同一 Wi-Fi。<br>
+            当前尝试连接：<code>${API_BASE || '未设置'}</code>
+          </p>
+          <button class="btn-action primary" id="btnRetryConnect" style="margin: 0 auto; padding: 12px 24px; font-size: 14px; justify-content: center;">
+            ⚙️ 设置 / 重新连接电脑 IP
+          </button>
+        </div>
+      `;
+      const btnRetry = document.getElementById('btnRetryConnect');
+      if (btnRetry) btnRetry.onclick = openServerConfigModal;
+    }
   }
 }
 
@@ -736,36 +751,71 @@ if ('serviceWorker' in navigator) {
   });
 }
 
-// Capacitor native app: server connection setup
-async function setupCapacitorServerConnection() {
-  const isCapacitor = window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform();
-  if (!isCapacitor) return;
+function openServerConfigModal() {
+  const input = document.getElementById('serverUrlInput');
+  if (input) input.value = API_BASE || localStorage.getItem('ai_kb_server_url') || 'http://172.17.195.129:3000';
+  const resultDiv = document.getElementById('serverConnTestResult');
+  if (resultDiv) resultDiv.innerHTML = '';
+  openModal('serverConfigModal');
+}
 
-  // If no saved server URL, show config modal
-  let savedUrl = localStorage.getItem('ai_kb_server_url');
-  if (!savedUrl) {
-    savedUrl = prompt(
-      '欢迎使用 AI 通用知识库！\n\n' +
-      '请输入电脑端服务器地址（确保手机与电脑连接同一网络）：\n' +
-      '示例：http://192.168.1.100:3000',
-      'http://192.168.1.100:3000'
-    );
-    if (savedUrl) {
-      // Remove trailing slash
-      savedUrl = savedUrl.replace(/\/+$/, '');
-      localStorage.setItem('ai_kb_server_url', savedUrl);
-    }
-  }
-  if (savedUrl) {
-    API_BASE = savedUrl;
+function setupServerConfigModal() {
+  const btnOpen = document.getElementById('btnOpenServerConfig');
+  if (btnOpen) btnOpen.onclick = openServerConfigModal;
+
+  const btnSave = document.getElementById('btnSaveServerConfig');
+  const input = document.getElementById('serverUrlInput');
+  const resultDiv = document.getElementById('serverConnTestResult');
+
+  if (btnSave && input) {
+    btnSave.onclick = async () => {
+      let target = input.value.trim().replace(/\/+$/, '');
+      if (!target) {
+        showToast('请输入服务器地址', 'error');
+        return;
+      }
+      if (!target.startsWith('http://') && !target.startsWith('https://')) {
+        target = 'http://' + target;
+      }
+
+      resultDiv.innerHTML = `<span style="color: #60a5fa;">⏳ 正在测试连接 ${target}...</span>`;
+
+      try {
+        const testRes = await fetch(`${target}/api/status`, { signal: AbortSignal.timeout(4000) });
+        const data = await testRes.json();
+        if (data.status === 'ok') {
+          resultDiv.innerHTML = `<span style="color: var(--success);">✅ 成功连接到电脑资料库！</span>`;
+          API_BASE = target;
+          localStorage.setItem('ai_kb_server_url', target);
+          showToast('服务器连接成功！');
+          setTimeout(() => {
+            closeModal('serverConfigModal');
+            loadTree();
+            loadFile('INDEX.md');
+          }, 800);
+        } else {
+          resultDiv.innerHTML = `<span style="color: var(--danger);">❌ 服务器响应异常: ${JSON.stringify(data)}</span>`;
+        }
+      } catch (err) {
+        resultDiv.innerHTML = `
+          <div style="color: var(--danger); line-height: 1.5;">
+            ❌ 无法连接到电脑 (${err.message})<br>
+            <span style="font-size:11px; color:var(--text-muted);">请确认：1. 电脑端服务已启动；2. 手机与电脑在同一 Wi-Fi 或热点。</span>
+          </div>
+        `;
+      }
+    };
   }
 }
 
 window.addEventListener('DOMContentLoaded', async () => {
-  await setupCapacitorServerConnection();
   setupEditor();
   setupModals();
   setupAiBridge();
+  setupServerConfigModal();
+  if (window.innerWidth <= 820) {
+    setMobileView('preview');
+  }
   await initStatus();
   await loadTree();
   await loadFile('INDEX.md');

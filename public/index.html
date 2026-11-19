@@ -94,6 +94,9 @@
           <button class="btn-action" id="btnTriggerAiForThis" title="把当前文档打包发给 AI">
             <span>🤖</span> 发给 AI
           </button>
+          <button class="btn-action" id="btnOpenServerConfig" title="服务器连接设置">
+            <span>⚙️</span>
+          </button>
         </div>
       </div>
 
@@ -366,6 +369,35 @@
       </div>
       <div class="modal-footer">
         <button class="btn-action primary" data-close="installGuideModal">好的</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 7. 服务器连接设置弹窗 -->
+  <div class="modal-overlay" id="serverConfigModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title">
+          <span>⚙️</span> 电脑服务器连接设置
+        </div>
+        <button class="modal-close" data-close="serverConfigModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label>电脑端服务器地址 (IP 与端口)：</label>
+          <input type="text" id="serverUrlInput" placeholder="http://172.17.195.129:3000" />
+        </div>
+        <div id="serverConnTestResult" style="font-size: 13px; margin-top: 4px;"></div>
+        <div style="font-size: 12px; color: var(--text-dim); line-height: 1.6; background: rgba(0,0,0,0.2); padding: 12px; border-radius: 8px;">
+          💡 <b>如何连接？</b><br>
+          1. 确保手机与电脑连接<b>同一 Wi-Fi</b> 或<b>电脑开启的移动热点</b>。<br>
+          2. 输入电脑上显示的 IP，例如：<code>http://172.17.195.129:3000</code>。<br>
+          3. 点击“测试并保存”，成功后即可在手机上查看和编辑所有笔记！
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-action" data-close="serverConfigModal">关闭</button>
+        <button class="btn-action primary" id="btnSaveServerConfig">测试并保存连接</button>
       </div>
     </div>
   </div>
