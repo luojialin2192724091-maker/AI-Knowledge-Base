@@ -1209,25 +1209,28 @@ async function checkForUpdates(manual = false) {
       const guideEl = document.getElementById('updatePlatformGuide');
       const isCapacitor = window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform();
       const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+      const publicDownloadUrl = (API_BASE || 'https://ai-knowledge-base-drro.onrender.com') + (data.apkDownloadUrl || '/api/download/apk');
 
       if (guideEl) {
         if (isCapacitor || isMobile) {
-          guideEl.innerHTML = `📱 <b>检测到手机端运行环境</b>：<br>点击下方“立即更新”将直接下载最新 <code>AI_Knowledge_App.apk</code> 原生安装包并提示覆盖安装升级，个人数据与笔记完全保留！`;
+          guideEl.innerHTML = `
+            📱 <b>手机端升级通道</b>：<br>
+            • <b>方式 1 (原生应用)</b>：点击下方 <b>「🚀 下载 APK 升级」</b>，系统将自动调起手机下载器并提示覆盖安装；<br>
+            • <b>方式 2</b>：点击 <b>「📋 复制下载直链」</b>，在手机任意浏览器（如 Chrome、小米浏览器）粘贴直接下载；<br>
+            • <b>方式 3 (网页/PWA用户)</b>：点击 <b>「🔄 刷新重载」</b> 立即免安装热重载体验全部新功能！<br>
+            <div style="margin-top:6px; font-size:11px; color:#60a5fa; word-break:break-all;">直链: <code>${publicDownloadUrl}</code></div>
+          `;
         } else {
-          guideEl.innerHTML = `💻 <b>检测到电脑端/桌面客户端环境</b>：<br>点击下方“立即更新”将自动清除本地 ServiceWorker 缓存并热重载至最新版本；若为服务端升级亦可从 GitHub 拉取最新提交。`;
+          guideEl.innerHTML = `💻 <b>电脑端/桌面客户端环境</b>：<br>点击下方“立即更新”将自动清除本地 ServiceWorker 缓存并热重载至最新版本；若为服务端升级亦可从 GitHub 拉取最新提交。`;
         }
       }
 
       const btnUpdate = document.getElementById('btnPerformUpdate');
       if (btnUpdate) {
-        btnUpdate.textContent = hasNew ? '🚀 立即升级更新' : '🔄 刷新重载客户端';
+        btnUpdate.textContent = (isCapacitor || isMobile) ? '🚀 下载 APK 升级' : (hasNew ? '🚀 立即升级更新' : '🔄 刷新重载客户端');
         btnUpdate.onclick = () => {
           if (isCapacitor || isMobile) {
-            const downloadUrl = data.apkDownloadUrl.startsWith('http') 
-              ? data.apkDownloadUrl 
-              : apiUrl(data.apkDownloadUrl);
-            showToast('正在调起最新 APK 安装包下载...');
-            window.location.href = downloadUrl;
+            triggerMobileDownload(data.apkDownloadUrl || '/api/download/apk');
           } else {
             if ('caches' in window) {
               caches.keys().then(names => Promise.all(names.map(name => caches.delete(name))));
@@ -1237,6 +1240,31 @@ async function checkForUpdates(manual = false) {
               window.location.reload(true);
             }, 600);
           }
+        };
+      }
+
+      const btnCopyApk = document.getElementById('btnCopyApkUrl');
+      if (btnCopyApk) {
+        btnCopyApk.onclick = async () => {
+          try {
+            await navigator.clipboard.writeText(publicDownloadUrl);
+            showToast('APK 下载直链已复制！可在手机任意浏览器粘贴下载');
+          } catch (e) {
+            prompt('请复制以下 APK 下载链接：', publicDownloadUrl);
+          }
+        };
+      }
+
+      const btnWebReload = document.getElementById('btnWebReloadUpdate');
+      if (btnWebReload) {
+        btnWebReload.onclick = () => {
+          if ('caches' in window) {
+            caches.keys().then(names => Promise.all(names.map(name => caches.delete(name))));
+          }
+          showToast('正在清理缓存并应用最新版本...');
+          setTimeout(() => {
+            window.location.reload(true);
+          }, 500);
         };
       }
 
@@ -1251,6 +1279,46 @@ async function checkForUpdates(manual = false) {
       if (statusText) statusText.textContent = `检测失败: 网络超时或服务未就绪`;
     }
   }
+}
+
+function triggerMobileDownload(rawUrl) {
+  let downloadUrl = rawUrl;
+  if (!downloadUrl.startsWith('http://') && !downloadUrl.startsWith('https://')) {
+    if (API_BASE) {
+      downloadUrl = `${API_BASE}${rawUrl}`;
+    } else if (window.location.origin && window.location.origin.startsWith('http')) {
+      downloadUrl = `${window.location.origin}${rawUrl}`;
+    } else {
+      downloadUrl = `https://ai-knowledge-base-drro.onrender.com${rawUrl}`;
+    }
+  }
+
+  showToast('正在调起系统下载器下载 APK...');
+
+  try {
+    const a = document.createElement('a');
+    a.href = downloadUrl;
+    a.setAttribute('download', 'AI_Knowledge_App_v1.3.0.apk');
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => a.remove(), 200);
+  } catch (e) {}
+
+  try {
+    window.open(downloadUrl, '_system');
+  } catch (e) {}
+
+  try {
+    window.open(downloadUrl, '_blank');
+  } catch (e) {}
+
+  setTimeout(() => {
+    try {
+      window.location.href = downloadUrl;
+    } catch (e) {}
+  }, 500);
 }
 
 function setupUpdateListeners() {

@@ -484,9 +484,13 @@
         <div id="updatePlatformGuide" style="margin-top:14px; font-size:12px; color:var(--text-dim); background:rgba(0,0,0,0.25); padding:10px; border-radius:6px; line-height:1.5;">
         </div>
       </div>
-      <div class="modal-footer" style="display:flex; justify-content:flex-end; gap:8px;">
-        <button class="btn-action" data-close="updateModal" id="btnDismissUpdate">稍后再说</button>
-        <button class="btn-action primary" id="btnPerformUpdate">立即更新</button>
+      <div class="modal-footer" style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px;">
+        <button class="btn-action" id="btnCopyApkUrl" style="font-size:12px;">📋 复制下载直链</button>
+        <div style="display:flex; gap:8px; margin-left:auto;">
+          <button class="btn-action" data-close="updateModal" id="btnDismissUpdate">稍后再说</button>
+          <button class="btn-action" id="btnWebReloadUpdate">🔄 刷新重载</button>
+          <button class="btn-action primary" id="btnPerformUpdate">🚀 下载 APK 升级</button>
+        </div>
       </div>
     </div>
   </div>
