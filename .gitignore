@@ -25,3 +25,4 @@ android/captures/
 .DS_Store
 Thumbs.db
 *.apk
+!AI_Knowledge_App.apk

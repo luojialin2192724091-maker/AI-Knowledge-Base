@@ -1,5 +1,20 @@
 ﻿// AI Knowledge App Frontend Logic
 
+const CURRENT_VERSION = '1.2.0';
+
+function compareVersions(v1, v2) {
+  const parts1 = String(v1).replace(/^v/, '').split('.').map(n => parseInt(n, 10) || 0);
+  const parts2 = String(v2).replace(/^v/, '').split('.').map(n => parseInt(n, 10) || 0);
+  const maxLen = Math.max(parts1.length, parts2.length);
+  for (let i = 0; i < maxLen; i++) {
+    const p1 = parts1[i] || 0;
+    const p2 = parts2[i] || 0;
+    if (p1 > p2) return 1;
+    if (p1 < p2) return -1;
+  }
+  return 0;
+}
+
 function detectApiBase() {
   const isCapacitor = window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform();
   if (isCapacitor) {
@@ -862,6 +877,111 @@ function setupServerConfigModal() {
   }
 }
 
+// 14. Auto Update Checker
+let updateInfoCached = null;
+
+async function checkForUpdates(manual = false) {
+  const statusText = document.getElementById('updateCheckStatusText');
+  if (manual && statusText) {
+    statusText.textContent = '正在检测最新版本...';
+  }
+
+  try {
+    const res = await safeFetch(apiUrl('/api/version'), {}, 5000);
+    const data = await res.json();
+    updateInfoCached = data;
+
+    const hasNew = compareVersions(data.version, CURRENT_VERSION) > 0;
+
+    if (statusText) {
+      statusText.textContent = hasNew 
+        ? `发现新版本 v${data.version}！可点击立即升级` 
+        : `当前已是最新版本 (v${CURRENT_VERSION}) · 状态良好`;
+    }
+
+    if (hasNew || manual) {
+      const tag = document.getElementById('updateNewVersionTag');
+      if (tag) {
+        tag.textContent = `v${data.version} ${hasNew ? '(有新版可更新 🚀)' : '(当前已是最新版)'}`;
+      }
+      const releaseEl = document.getElementById('updateReleaseDate');
+      if (releaseEl) {
+        releaseEl.textContent = `发布日期: ${data.releaseDate || '2026-11-20'}`;
+      }
+      const sizeEl = document.getElementById('updateApkSize');
+      if (sizeEl) {
+        sizeEl.textContent = `安装包大小: ${data.apkSize || '8.34 MB'}`;
+      }
+
+      const changelogList = document.getElementById('updateChangelogList');
+      if (changelogList) {
+        changelogList.innerHTML = (data.changelog || [])
+          .map(item => `<li>${item}</li>`)
+          .join('');
+      }
+
+      const guideEl = document.getElementById('updatePlatformGuide');
+      const isCapacitor = window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform();
+      const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+
+      if (guideEl) {
+        if (isCapacitor || isMobile) {
+          guideEl.innerHTML = `📱 <b>检测到手机端运行环境</b>：<br>点击下方“立即更新”将直接下载最新 <code>AI_Knowledge_App.apk</code> 原生安装包并提示覆盖安装升级，个人数据与笔记完全保留！`;
+        } else {
+          guideEl.innerHTML = `💻 <b>检测到电脑端/桌面客户端环境</b>：<br>点击下方“立即更新”将自动清除本地 ServiceWorker 缓存并热重载至最新版本；若为服务端升级亦可从 GitHub 拉取最新提交。`;
+        }
+      }
+
+      const btnUpdate = document.getElementById('btnPerformUpdate');
+      if (btnUpdate) {
+        btnUpdate.textContent = hasNew ? '🚀 立即升级更新' : '🔄 刷新重载客户端';
+        btnUpdate.onclick = () => {
+          if (isCapacitor || isMobile) {
+            const downloadUrl = data.apkDownloadUrl.startsWith('http') 
+              ? data.apkDownloadUrl 
+              : apiUrl(data.apkDownloadUrl);
+            showToast('正在调起最新 APK 安装包下载...');
+            window.location.href = downloadUrl;
+          } else {
+            if ('caches' in window) {
+              caches.keys().then(names => Promise.all(names.map(name => caches.delete(name))));
+            }
+            showToast('正在清理缓存并应用最新版本...');
+            setTimeout(() => {
+              window.location.reload(true);
+            }, 600);
+          }
+        };
+      }
+
+      if (hasNew || manual) {
+        openModal('updateModal');
+      }
+    }
+  } catch (err) {
+    console.warn('Update check failed:', err);
+    if (manual) {
+      showToast(`检查更新失败: ${err.message}`, 'error');
+      if (statusText) statusText.textContent = `检测失败: 网络超时或服务未就绪`;
+    }
+  }
+}
+
+function setupUpdateListeners() {
+  const badge = document.getElementById('appCurrentVersionBadge');
+  if (badge) badge.textContent = `v${CURRENT_VERSION}`;
+
+  const btnManual = document.getElementById('btnManualCheckUpdate');
+  if (btnManual) {
+    btnManual.onclick = () => checkForUpdates(true);
+  }
+
+  const btnSidebar = document.getElementById('btnSidebarCheckUpdate');
+  if (btnSidebar) {
+    btnSidebar.onclick = () => checkForUpdates(true);
+  }
+}
+
 // App Entry
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
@@ -876,10 +996,16 @@ window.addEventListener('DOMContentLoaded', async () => {
   setupModals();
   setupAiBridge();
   setupServerConfigModal();
+  setupUpdateListeners();
   if (window.innerWidth <= 820) {
     setMobileView('preview');
   }
   await initStatus();
   await loadTree();
   await loadFile('INDEX.md');
+
+  // Silent automatic update check after 2.5s
+  setTimeout(() => {
+    checkForUpdates(false);
+  }, 2500);
 });

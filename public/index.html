@@ -68,6 +68,9 @@
         <button class="btn-qr" id="btnOpenAiBridge">
           <span>🤖</span> AI 桥
         </button>
+        <button class="btn-qr" id="btnSidebarCheckUpdate" style="color: #34d399; border-color: rgba(52, 211, 153, 0.4);">
+          <span>🔄</span> 检查更新
+        </button>
       </div>
     </aside>
 
@@ -389,7 +392,19 @@
           <input type="text" id="serverUrlInput" placeholder="http://172.17.195.129:3000" />
         </div>
         <div id="serverConnTestResult" style="font-size: 13px; margin-top: 4px;"></div>
-        <div style="font-size: 12px; color: var(--text-dim); line-height: 1.6; background: rgba(0,0,0,0.2); padding: 12px; border-radius: 8px;">
+        
+        <!-- 版本与更新状态 -->
+        <div style="margin-top: 14px; padding: 12px; background: rgba(255,255,255,0.05); border-radius: 8px; border: 1px solid rgba(255,255,255,0.1); display: flex; align-items: center; justify-content: space-between;">
+          <div>
+            <div style="font-size: 13px; font-weight: 600; color: #fff;">客户端版本: <span id="appCurrentVersionBadge" style="color: #60a5fa;">v1.2.0</span></div>
+            <div style="font-size: 11px; color: var(--text-dim); margin-top: 3px;" id="updateCheckStatusText">支持电脑/手机全自动检测更新</div>
+          </div>
+          <button class="btn-action" id="btnManualCheckUpdate" style="padding: 6px 12px; font-size: 12px;">
+            <span>🔄</span> 立即检查
+          </button>
+        </div>
+
+        <div style="margin-top: 12px; font-size: 12px; color: var(--text-dim); line-height: 1.6; background: rgba(0,0,0,0.2); padding: 12px; border-radius: 8px;">
           💡 <b>如何连接？</b><br>
           1. 确保手机与电脑连接<b>同一 Wi-Fi</b> 或<b>电脑开启的移动热点</b>。<br>
           2. 输入电脑上显示的 IP，例如：<code>http://172.17.195.129:3000</code>。<br>
@@ -399,6 +414,40 @@
       <div class="modal-footer">
         <button class="btn-action" data-close="serverConfigModal">关闭</button>
         <button class="btn-action primary" id="btnSaveServerConfig">测试并保存连接</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 8. 版本更新与升级弹窗 -->
+  <div class="modal-overlay" id="updateModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title">
+          <span>🚀</span> 软件版本更新
+        </div>
+        <button class="modal-close" data-close="updateModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div style="display:flex; align-items:center; justify-content:space-between; background: rgba(37,99,235,0.12); border:1px solid rgba(37,99,235,0.3); border-radius:8px; padding:12px;">
+          <div>
+            <div style="font-size:15px; font-weight:bold; color:#60a5fa;" id="updateNewVersionTag">v1.2.0</div>
+            <div style="font-size:12px; color:var(--text-muted); margin-top:2px;" id="updateReleaseDate">发布日期: 2026-11-20</div>
+          </div>
+          <div style="font-size:12px; color:var(--text-dim);" id="updateApkSize">安装包大小: 8.34 MB</div>
+        </div>
+
+        <div style="margin-top:14px;">
+          <div style="font-size:13px; font-weight:600; margin-bottom:6px; color:#fff;">✨ 本次更新内容：</div>
+          <ul id="updateChangelogList" style="padding-left:18px; font-size:12px; color:var(--text-muted); line-height:1.7;">
+          </ul>
+        </div>
+
+        <div id="updatePlatformGuide" style="margin-top:14px; font-size:12px; color:var(--text-dim); background:rgba(0,0,0,0.25); padding:10px; border-radius:6px; line-height:1.5;">
+        </div>
+      </div>
+      <div class="modal-footer" style="display:flex; justify-content:flex-end; gap:8px;">
+        <button class="btn-action" data-close="updateModal" id="btnDismissUpdate">稍后再说</button>
+        <button class="btn-action primary" id="btnPerformUpdate">立即更新</button>
       </div>
     </div>
   </div>
