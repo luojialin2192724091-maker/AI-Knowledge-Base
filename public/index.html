@@ -91,15 +91,47 @@
             <button class="view-btn active" data-mode="split">双栏对照</button>
             <button class="view-btn" data-mode="preview">仅预览</button>
           </div>
-          <button class="btn-action primary" id="btnSaveFile">
-            <span>💾</span> 保存 (Ctrl+S)
+          <button class="btn-action" id="btnToggleToc" title="查看文章目录大纲">
+            <span>📑</span> <span class="btn-text">大纲</span>
+          </button>
+          <button class="btn-action" id="btnOpenExportModal" title="导出与分享文档">
+            <span>📤</span> <span class="btn-text">导出</span>
+          </button>
+          <button class="btn-action primary" id="btnSaveFile" title="保存当前文档 (Ctrl+S)">
+            <span>💾</span> <span id="saveBtnText">保存</span>
           </button>
           <button class="btn-action" id="btnTriggerAiForThis" title="把当前文档打包发给 AI">
-            <span>🤖</span> 发给 AI
+            <span>🤖</span> <span class="btn-text">发给 AI</span>
           </button>
-          <button class="btn-action" id="btnOpenServerConfig" title="服务器连接设置">
+          <button class="btn-action icon-only" id="btnToggleTheme" title="切换深色/浅色主题">
+            <span id="themeIcon">🌙</span>
+          </button>
+          <button class="btn-action icon-only" id="btnOpenServerConfig" title="服务器连接设置">
             <span>⚙️</span>
           </button>
+        </div>
+      </div>
+
+      <!-- Document Subbar (Recent tabs & stats) -->
+      <div class="doc-subbar">
+        <div class="recent-tabs-container" id="recentTabsContainer">
+          <!-- Populated by JS -->
+        </div>
+        <div class="doc-meta-stats" id="docMetaStats">
+          <span id="statWordCount">📊 0 字</span>
+          <span class="meta-sep">·</span>
+          <span id="statReadTime">⏱️ 1 分钟</span>
+        </div>
+      </div>
+
+      <!-- Floating TOC Outline Drawer -->
+      <div class="toc-drawer" id="tocDrawer">
+        <div class="toc-header">
+          <div class="toc-title"><span>📑</span> 文档目录大纲</div>
+          <button class="toc-close-btn" id="btnCloseToc">✕</button>
+        </div>
+        <div class="toc-body" id="tocList">
+          <div class="toc-empty">当前文档暂无标题大纲</div>
         </div>
       </div>
 
@@ -185,7 +217,14 @@
           </div>
           <div class="form-group">
             <label>想要 AI 帮你执行的提示词指令（可选）：</label>
-            <textarea id="aiPromptCustom" placeholder="例如：请按照写作规范，帮我重写上述周报并精简字数..."></textarea>
+            <div class="prompt-chips-wrapper">
+              <span class="prompt-chip" data-prompt="请按照结构清晰、重点突出的写作规范，帮我精炼润色上述文档并纠正病句：">✨ 精简润色</span>
+              <span class="prompt-chip" data-prompt="请从上述文档中提炼出最重要的 3~5 个核心要点与关键结论，按清晰要点列表呈现：">💡 提炼核心要点</span>
+              <span class="prompt-chip" data-prompt="请将上述文档内容拆解重组为一张标准知识卡片（包含：概念定义、核心原理、应用场景、实战避坑）：">🧩 转为知识卡片</span>
+              <span class="prompt-chip" data-prompt="请逐行审查上述代码或方案的逻辑思路、潜在隐患与可优化建议：">💻 逐行审查</span>
+              <span class="prompt-chip" data-prompt="请将上述文档专业翻译为中英双语对照版本，技术术语保持精准：">🌐 双语对照</span>
+            </div>
+            <textarea id="aiPromptCustom" placeholder="例如：请按照写作规范，帮我重写上述周报并精简字数...（可直接点击上方预设指令）"></textarea>
           </div>
           <p style="font-size: 12px; color: var(--text-dim); line-height: 1.5;">
             💡 系统会自动将《AGENTS.md》协作门规 + 当前选中文档 + 您的指令拼接封装，点击下方按钮一键复制后，可直接粘贴进 <b>DeepSeek / 豆包 / Gemini / ChatGPT / VS Code</b> 中。
@@ -448,6 +487,60 @@
       <div class="modal-footer" style="display:flex; justify-content:flex-end; gap:8px;">
         <button class="btn-action" data-close="updateModal" id="btnDismissUpdate">稍后再说</button>
         <button class="btn-action primary" id="btnPerformUpdate">立即更新</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 9. 文档导出与分发弹窗 -->
+  <div class="modal-overlay" id="exportModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title">
+          <span>📤</span> 文档导出与分发中心
+        </div>
+        <button class="modal-close" data-close="exportModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="export-options-grid">
+          <div class="export-card" id="btnExportMarkdown">
+            <div class="export-icon">📄</div>
+            <div class="export-info">
+              <div class="export-title">导出 Markdown (.md)</div>
+              <div class="export-desc">下载纯文本源文件，通用所有主流知识管理工具</div>
+            </div>
+            <button class="btn-action primary btn-sm">下载</button>
+          </div>
+
+          <div class="export-card" id="btnPrintPdf">
+            <div class="export-icon">🖨️</div>
+            <div class="export-info">
+              <div class="export-title">打印 / 另存为 PDF</div>
+              <div class="export-desc">内置专业出版级排版样式，一键高质量转为 PDF</div>
+            </div>
+            <button class="btn-action primary btn-sm">打印/导出</button>
+          </div>
+
+          <div class="export-card" id="btnCopyRichText">
+            <div class="export-icon">📋</div>
+            <div class="export-info">
+              <div class="export-title">复制富文本 HTML</div>
+              <div class="export-desc">带格式复制，直接粘贴进 Word、飞书、微信公众号</div>
+            </div>
+            <button class="btn-action primary btn-sm">复制</button>
+          </div>
+
+          <div class="export-card" id="btnCopyRelativePath">
+            <div class="export-icon">🔗</div>
+            <div class="export-info">
+              <div class="export-title">复制库内引用相对路径</div>
+              <div class="export-desc">获取文件系统相对路径，便于其它文档与 AI 关联</div>
+            </div>
+            <button class="btn-action primary btn-sm">复制路径</button>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-action primary" data-close="exportModal">完成</button>
       </div>
     </div>
   </div>

@@ -1,13 +1,14 @@
 # 📚 知识库全局总索引 (INDEX.md)
 
 > 本文件由 AI Knowledge App 自动生成与增量维护。每次添加、修改或删除文件，系统均会自动同步更新本索引。各类 AI 助手请优先查阅本索引快速定位所需资料。
-> *最后更新时间：2026-11-20 15:23*
+> *最后更新时间：2026-11-20 15:55*
 
 ---
 
 ## 🗂️ 目录与文件速览
 
 ### 📁 01_Notes_and_Docs/ (笔记与长文档)
+- [01_Notes_and_Docs/projects/0.1.md](01_Notes_and_Docs/projects/0.1.md) - 0.1
 - [01_Notes_and_Docs/projects/welcome.md](01_Notes_and_Docs/projects/welcome.md) - 🚀 欢迎使用全平台 AI 通用知识库
 - [01_Notes_and_Docs/work_reports/weekly_template.md](01_Notes_and_Docs/work_reports/weekly_template.md) - 📅 个人高效周报模板
 
@@ -18,7 +19,9 @@
 - [03_Code_and_Snippets/snippets_library.md](03_Code_and_Snippets/snippets_library.md) - 💻 高频实用代码片段速查
 
 ### 📁 04_PDF_and_References/ (PDF文献与解析结果)
+- [04_PDF_and_References/parsed_md/0.2.md](04_PDF_and_References/parsed_md/0.2.md) - 📄 0.2 (PDF 文本提取版)
 - [04_PDF_and_References/parsed_md/README.md](04_PDF_and_References/parsed_md/README.md) - PDF 解析产物目录
+- [04_PDF_and_References/raw_pdfs/0.2.pdf](04_PDF_and_References/raw_pdfs/0.2.pdf) - 0.2.pdf
 - [04_PDF_and_References/raw_pdfs/README.md](04_PDF_and_References/raw_pdfs/README.md) - 原始 PDF 存放目录
 
 ### 📁 05_Assets_and_Images/ (多媒体素材中心)

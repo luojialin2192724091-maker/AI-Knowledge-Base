@@ -1,6 +1,6 @@
 ﻿// AI Knowledge App Frontend Logic
 
-const CURRENT_VERSION = '1.2.0';
+const CURRENT_VERSION = '1.3.0';
 
 function compareVersions(v1, v2) {
   const parts1 = String(v1).replace(/^v/, '').split('.').map(n => parseInt(n, 10) || 0);
@@ -203,6 +203,7 @@ async function loadFile(relPath) {
     }
 
     currentPath = relPath;
+    addRecentDoc(relPath);
     if (currentFileName) currentFileName.textContent = data.name;
     if (breadcrumbArea) breadcrumbArea.innerHTML = `<span>知识库</span> <span>/</span> <span class="current">${relPath}</span>`;
 
@@ -315,6 +316,291 @@ function updatePreview() {
   } else {
     previewContent.textContent = raw;
   }
+
+  updateDocStats(raw);
+  enhanceCodeBlocks();
+  generateToc();
+}
+
+// 4.1 Document Stats (Word Count & Reading Time)
+function updateDocStats(text) {
+  const statWordCount = document.getElementById('statWordCount');
+  const statReadTime = document.getElementById('statReadTime');
+  if (!statWordCount || !statReadTime) return;
+  if (!text) {
+    statWordCount.textContent = '📊 0 字';
+    statReadTime.textContent = '⏱️ 0 分钟';
+    return;
+  }
+  const chineseChars = (text.match(/[\u4e00-\u9fa5]/g) || []).length;
+  const englishWords = (text.replace(/[\u4e00-\u9fa5]/g, ' ').match(/[a-zA-Z0-9_-]+/g) || []).length;
+  const totalWords = chineseChars + englishWords;
+  const minutes = Math.max(1, Math.ceil(totalWords / 300));
+  statWordCount.textContent = `📊 ${totalWords.toLocaleString()} 字`;
+  statReadTime.textContent = `⏱️ 约 ${minutes} 分钟`;
+}
+
+// 4.2 Code Block Copy Buttons
+function enhanceCodeBlocks() {
+  if (!previewContent) return;
+  const preElements = previewContent.querySelectorAll('pre');
+  preElements.forEach((pre) => {
+    if (pre.parentElement && pre.parentElement.classList.contains('code-block-wrapper')) return;
+    const codeEl = pre.querySelector('code');
+    if (!codeEl) return;
+
+    let lang = 'CODE';
+    const className = codeEl.className || '';
+    const match = className.match(/language-([a-zA-Z0-9_-]+)/);
+    if (match && match[1]) {
+      lang = match[1].toUpperCase();
+    }
+
+    const wrapper = document.createElement('div');
+    wrapper.className = 'code-block-wrapper';
+
+    const headerBar = document.createElement('div');
+    headerBar.className = 'code-header-bar';
+    headerBar.innerHTML = `
+      <span class="code-lang-label">${lang}</span>
+      <button class="code-copy-btn">📋 复制</button>
+    `;
+
+    const copyBtn = headerBar.querySelector('.code-copy-btn');
+    copyBtn.onclick = async (e) => {
+      e.stopPropagation();
+      try {
+        await navigator.clipboard.writeText(codeEl.innerText || codeEl.textContent);
+        copyBtn.textContent = '✅ 已复制';
+        copyBtn.classList.add('copied');
+        showToast('代码已复制到剪贴板');
+        setTimeout(() => {
+          copyBtn.textContent = '📋 复制';
+          copyBtn.classList.remove('copied');
+        }, 2000);
+      } catch (err) {
+        showToast('复制失败，请手动选取代码', 'error');
+      }
+    };
+
+    pre.parentNode.insertBefore(wrapper, pre);
+    wrapper.appendChild(headerBar);
+    wrapper.appendChild(pre);
+  });
+}
+
+// 4.3 Table of Contents (TOC)
+function generateToc() {
+  const tocList = document.getElementById('tocList');
+  if (!tocList || !previewContent) return;
+  const headings = previewContent.querySelectorAll('h1, h2, h3');
+  if (!headings || headings.length === 0) {
+    tocList.innerHTML = '<div class="toc-empty">当前文档暂无层级大纲</div>';
+    return;
+  }
+
+  tocList.innerHTML = '';
+  headings.forEach((heading, idx) => {
+    const level = heading.tagName.toLowerCase();
+    const levelNum = level.replace('h', '');
+    const text = heading.textContent.trim();
+    if (!text) return;
+
+    const id = `heading-${idx}`;
+    heading.id = id;
+
+    const item = document.createElement('a');
+    item.className = `toc-item level-${levelNum}`;
+    item.textContent = text;
+    item.href = `#${id}`;
+    item.onclick = (e) => {
+      e.preventDefault();
+      heading.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (window.innerWidth <= 820) {
+        closeToc();
+      }
+    };
+    tocList.appendChild(item);
+  });
+}
+
+function toggleToc() {
+  const drawer = document.getElementById('tocDrawer');
+  if (drawer) drawer.classList.toggle('open');
+}
+
+function closeToc() {
+  const drawer = document.getElementById('tocDrawer');
+  if (drawer) drawer.classList.remove('open');
+}
+
+// 4.4 Recent Documents Tabs
+const RECENT_DOCS_KEY = 'ai_kb_recent_docs';
+
+function getRecentDocs() {
+  try {
+    return JSON.parse(localStorage.getItem(RECENT_DOCS_KEY)) || ['INDEX.md'];
+  } catch (e) {
+    return ['INDEX.md'];
+  }
+}
+
+function saveRecentDocs(list) {
+  localStorage.setItem(RECENT_DOCS_KEY, JSON.stringify(list.slice(0, 8)));
+}
+
+function addRecentDoc(relPath) {
+  if (!relPath) return;
+  let list = getRecentDocs();
+  list = list.filter(p => p !== relPath);
+  list.unshift(relPath);
+  saveRecentDocs(list);
+  renderRecentTabs();
+}
+
+function removeRecentDoc(relPath, e) {
+  if (e) e.stopPropagation();
+  let list = getRecentDocs();
+  list = list.filter(p => p !== relPath);
+  if (list.length === 0) list = ['INDEX.md'];
+  saveRecentDocs(list);
+  renderRecentTabs();
+  if (currentPath === relPath) {
+    loadFile(list[0]);
+  }
+}
+
+function renderRecentTabs() {
+  const container = document.getElementById('recentTabsContainer');
+  if (!container) return;
+  const list = getRecentDocs();
+  container.innerHTML = '';
+  list.forEach((path) => {
+    const tab = document.createElement('div');
+    tab.className = `recent-tab ${path === currentPath ? 'active' : ''}`;
+    const fileName = path.split('/').pop();
+    tab.innerHTML = `
+      <span>📄</span>
+      <span>${fileName}</span>
+      <span class="recent-tab-close" title="关闭标签">✕</span>
+    `;
+    tab.onclick = () => {
+      if (path !== currentPath) loadFile(path);
+    };
+    const closeBtn = tab.querySelector('.recent-tab-close');
+    closeBtn.onclick = (e) => removeRecentDoc(path, e);
+    container.appendChild(tab);
+  });
+}
+
+// 4.5 Theme Switcher (Dark / Light)
+function initTheme() {
+  const saved = localStorage.getItem('ai_kb_theme');
+  const prefersLight = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches;
+  const theme = saved || (prefersLight ? 'light' : 'dark');
+  setTheme(theme);
+
+  const btnToggle = document.getElementById('btnToggleTheme');
+  if (btnToggle) {
+    btnToggle.onclick = toggleTheme;
+  }
+}
+
+function setTheme(theme) {
+  document.documentElement.setAttribute('data-theme', theme);
+  localStorage.setItem('ai_kb_theme', theme);
+  const icon = document.getElementById('themeIcon');
+  if (icon) {
+    icon.textContent = theme === 'light' ? '☀️' : '🌙';
+  }
+}
+
+function toggleTheme() {
+  const current = document.documentElement.getAttribute('data-theme') || 'dark';
+  const next = current === 'light' ? 'dark' : 'light';
+  setTheme(next);
+  showToast(`已切换为${next === 'light' ? '浅色明亮' : '深色沉浸'}主题`);
+}
+
+// 4.6 Document Export Center
+function setupExportCenter() {
+  const btnOpen = document.getElementById('btnOpenExportModal');
+  if (btnOpen) {
+    btnOpen.onclick = () => openModal('exportModal');
+  }
+
+  const btnMd = document.getElementById('btnExportMarkdown');
+  if (btnMd) {
+    btnMd.onclick = () => {
+      const blob = new Blob([fileEditor ? fileEditor.value : currentContent], { type: 'text/markdown;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = currentPath.split('/').pop() || 'document.md';
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('已开始下载 Markdown 文档');
+      closeModal('exportModal');
+    };
+  }
+
+  const btnPdf = document.getElementById('btnPrintPdf');
+  if (btnPdf) {
+    btnPdf.onclick = () => {
+      closeModal('exportModal');
+      setTimeout(() => {
+        window.print();
+      }, 300);
+    };
+  }
+
+  const btnRich = document.getElementById('btnCopyRichText');
+  if (btnRich) {
+    btnRich.onclick = async () => {
+      try {
+        const html = previewContent ? previewContent.innerHTML : '';
+        const blob = new Blob([html], { type: 'text/html' });
+        const plainBlob = new Blob([fileEditor ? fileEditor.value : ''], { type: 'text/plain' });
+        await navigator.clipboard.write([
+          new ClipboardItem({
+            'text/html': blob,
+            'text/plain': plainBlob
+          })
+        ]);
+        showToast('富文本格式已复制，可直接粘贴进 Word 或飞书！');
+        closeModal('exportModal');
+      } catch (e) {
+        showToast('浏览器限制富文本直接写入，已复制纯文本', 'warning');
+        navigator.clipboard.writeText(fileEditor ? fileEditor.value : currentContent);
+        closeModal('exportModal');
+      }
+    };
+  }
+
+  const btnRel = document.getElementById('btnCopyRelativePath');
+  if (btnRel) {
+    btnRel.onclick = async () => {
+      const relPath = `knowledge_base/${currentPath}`;
+      await navigator.clipboard.writeText(relPath);
+      showToast(`已复制路径: ${relPath}`);
+      closeModal('exportModal');
+    };
+  }
+}
+
+// 4.7 AI Prompt Preset Chips
+function setupPromptChips() {
+  document.querySelectorAll('.prompt-chip').forEach((chip) => {
+    chip.onclick = () => {
+      const prompt = chip.dataset.prompt;
+      const textarea = document.getElementById('aiPromptCustom');
+      if (textarea && prompt) {
+        textarea.value = prompt;
+        textarea.focus();
+        showToast('已填入提示词模板！');
+      }
+    };
+  });
 }
 
 // 5. Save File
@@ -992,11 +1278,21 @@ if ('serviceWorker' in navigator) {
 }
 
 window.addEventListener('DOMContentLoaded', async () => {
+  initTheme();
   setupEditor();
   setupModals();
   setupAiBridge();
   setupServerConfigModal();
   setupUpdateListeners();
+  setupExportCenter();
+  setupPromptChips();
+  renderRecentTabs();
+
+  const btnToggleTocEl = document.getElementById('btnToggleToc');
+  if (btnToggleTocEl) btnToggleTocEl.onclick = toggleToc;
+  const btnCloseTocEl = document.getElementById('btnCloseToc');
+  if (btnCloseTocEl) btnCloseTocEl.onclick = closeToc;
+
   if (window.innerWidth <= 820) {
     setMobileView('preview');
   }

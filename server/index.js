@@ -70,7 +70,7 @@ app.get('/api/status', async (req, res) => {
 
   res.json({
     status: 'ok',
-    version: '1.2.0',
+    version: '1.3.0',
     port: PORT,
     ips,
     primaryIp,
@@ -83,7 +83,7 @@ app.get('/api/status', async (req, res) => {
 // Version & Update Check API
 app.get('/api/version', (req, res) => {
   const apkPath = path.join(ROOT_DIR, 'AI_Knowledge_App.apk');
-  let apkSize = '8.34 MB';
+  let apkSize = '7.95 MB';
   try {
     if (fs.existsSync(apkPath)) {
       apkSize = (fs.statSync(apkPath).size / 1024 / 1024).toFixed(2) + ' MB';
@@ -91,15 +91,18 @@ app.get('/api/version', (req, res) => {
   } catch (e) {}
 
   res.json({
-    version: '1.2.0',
-    versionCode: 2,
+    version: '1.3.0',
+    versionCode: 3,
     releaseDate: '2026-11-20',
     minSupportedVersion: '1.0.0',
     changelog: [
-      '✨ 全新自动检查更新功能（支持手机端与电脑端一键检测/下载升级）',
-      '⚡ 压力测试验证完成：文档读写吞吐达 1640 QPS，稳定性达 100%',
-      '📱 手机端适配强化：彻底解决离线/弱网加载与按钮事件绑定',
-      '☁️ 默认打通云端高可用部署，支持 5G/局域网全球秒连'
+      '🎨 全新 UI 升级与明暗主题切换（支持 ☀️ 浅色明亮 / 🌙 深色沉浸模式）',
+      '📑 文章大纲视图 (TOC)：长文档、规范与周报一键目录层级定位与平滑跳转',
+      '📊 实时字数与阅读时长统计：自动统计中英文字数与阅读耗时',
+      '📤 全能导出分发中心：一键导出 Markdown、出版级排版 PDF 打印、富文本与库内路径复制',
+      '💻 代码块体验增强：智能识别语言类型并提供一键免选复制',
+      '🤖 AI 快捷指令胶囊：内置精炼润色、核心要点提炼、转知识卡片、代码审查预设',
+      '🗂️ 最近文档标签栏：顶部快速标签，多笔记自由无缝切换'
     ],
     apkDownloadUrl: '/api/download/apk',
     apkSize,
@@ -112,7 +115,7 @@ app.get('/api/download/apk', (req, res) => {
   const apkPath = path.join(ROOT_DIR, 'AI_Knowledge_App.apk');
   if (fs.existsSync(apkPath)) {
     res.setHeader('Content-Type', 'application/vnd.android.package-archive');
-    res.setHeader('Content-Disposition', 'attachment; filename="AI_Knowledge_App_v1.2.0.apk"');
+    res.setHeader('Content-Disposition', 'attachment; filename="AI_Knowledge_App_v1.3.0.apk"');
     fs.createReadStream(apkPath).pipe(res);
   } else {
     res.status(404).json({ error: 'APK 安装包暂未在服务端就绪' });
