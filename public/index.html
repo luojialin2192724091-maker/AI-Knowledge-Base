@@ -3,19 +3,36 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>AI 通用资料库 | 跨端知识管理</title>
+  <title>AI 通用资料库 | Leon Vasari Curved Archive</title>
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" type="image/x-icon" href="/favicon.ico">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-  <meta name="theme-color" content="#111827">
+  <meta name="theme-color" content="#ECE8E0">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="AI知识库">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  
+  <!-- Google Fonts: Inter Tight, Newsreader, Noto Sans JP -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;1,6..72,400&family=Noto+Sans+JP:wght@500;800&display=swap" rel="stylesheet">
+  
   <link rel="stylesheet" href="/style.css">
   <!-- Local Offline Markdown Parser -->
   <script src="/vendor/marked.min.js"></script>
 </head>
 <body>
+
+  <!-- SVG Filters & Paper Grain Overlays -->
+  <svg width="0" height="0" style="position: absolute; pointer-events: none;">
+    <defs>
+      <filter id="ink-bleed" x="-20%" y="-20%" width="140%" height="140%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.038" numOctaves="4" result="noise" id="ink-turbulence" />
+        <feDisplacementMap in="SourceGraphic" in2="noise" scale="32" xChannelSelector="R" yChannelSelector="G" result="displaced" />
+      </filter>
+    </defs>
+  </svg>
+  <div class="paper-grain-overlay"></div>
 
   <div class="app-container">
     <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
@@ -90,6 +107,7 @@
             <button class="view-btn" data-mode="edit">仅编辑</button>
             <button class="view-btn active" data-mode="split">双栏对照</button>
             <button class="view-btn" data-mode="preview">仅预览</button>
+            <button class="view-btn" data-mode="shelf" id="btnViewShelf">📼 3D陈列</button>
           </div>
           <button class="btn-action" id="btnToggleToc" title="查看文章目录大纲">
             <span>📑</span> <span class="btn-text">大纲</span>
@@ -102,6 +120,9 @@
           </button>
           <button class="btn-action" id="btnTriggerAiForThis" title="把当前文档打包发给 AI">
             <span>🤖</span> <span class="btn-text">发给 AI</span>
+          </button>
+          <button class="btn-action icon-only" id="btnToggleSound" title="机械磁带音效开关">
+            <span id="soundIcon">🔊</span>
           </button>
           <button class="btn-action icon-only" id="btnToggleTheme" title="切换深色/浅色主题">
             <span id="themeIcon">🌙</span>
@@ -166,6 +187,117 @@
           </div>
         </div>
       </div>
+
+      <!-- 3D Curved Shelf View Container (Leon Vasari Aesthetic) -->
+      <div class="shelf-workspace" id="shelfWorkspace" style="display: none;">
+        <!-- Giant Background Halftone Kanji -->
+        <div class="bg-kanji-wrap">
+          <div class="kanji-col left">知識</div>
+          <div class="kanji-col right">の蓄積</div>
+        </div>
+
+        <!-- 3D Shelf Stage -->
+        <div class="shelf-viewport" id="shelfViewport">
+          <div class="shelf-stage" id="shelfStage"></div>
+        </div>
+
+        <!-- Caption below active cover -->
+        <div class="caption-container">
+          <div class="caption-inner-wrap">
+            <div class="nav-arrows-wrap">
+              <button class="arrow-btn" id="shelfPrevBtn" title="上一个档案 (←)">←</button>
+              <div class="caption-mask">
+                <h1 class="caption-title" id="shelfCapTitle">INDEX.MD</h1>
+              </div>
+              <button class="arrow-btn" id="shelfNextBtn" title="下一个档案 (→)">→</button>
+            </div>
+
+            <div class="caption-mask">
+              <div class="caption-subtitle" id="shelfCapSubtitle">知识库全局总索引 • ARCHIVE ROOT</div>
+            </div>
+
+            <div class="caption-mask">
+              <div class="caption-rule"></div>
+            </div>
+
+            <div class="caption-mask">
+              <div class="caption-meta" id="shelfCapMeta">2026 — MARKDOWN / INDEX ROOT</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom Timeline Ruler -->
+        <div class="timeline-wrapper">
+          <div class="timeline-ruler" id="shelfTimelineRuler">
+            <div class="timeline-track-line"></div>
+            <div class="timeline-ticks-row" id="shelfTimelineTicks"></div>
+            <div class="timeline-gliding-dot" id="shelfTimelineDot">
+              <div class="timeline-floating-tag" id="shelfTimelineYearTag">DOC 01</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Full-Screen Detail Sheet (Expanded out of cover) -->
+      <div class="detail-sheet-overlay" id="detailSheet">
+        <button class="detail-close-btn" id="closeDetailBtn">
+          <span>✕ 返回 [ESC]</span>
+        </button>
+
+        <div class="detail-sheet-inner">
+          <!-- Left Column: Poster with ink bleed -->
+          <div class="detail-poster-col">
+            <div class="poster-bleed-wrapper">
+              <div class="poster-worn-crease"></div>
+              <div class="poster-bleed-img" id="detailPosterArt"></div>
+            </div>
+          </div>
+
+          <!-- Right Column: Specs & Rich Archival Notes -->
+          <div class="detail-info-col">
+            <div class="detail-meta-tag-bar">
+              <span class="archive-status-chip" id="detailCatNum">DOC-01</span>
+              <span id="detailFormat">MARKDOWN ARCHIVE // LOCAL STORE</span>
+              <span style="opacity: 0.4;">•</span>
+              <span id="detailCondition">INDEXED & READY</span>
+            </div>
+
+            <h2 class="detail-film-title" id="detailTitle">DOCUMENT</h2>
+            <div class="detail-film-kanji-sub" id="detailKanji">知识库文档 • AI Universal Archive</div>
+
+            <div class="detail-grid-specs">
+              <div class="spec-item">
+                <span class="spec-label">文档分类 / 目录</span>
+                <span class="spec-val" id="detailFolder">01_Notes_and_Docs</span>
+              </div>
+              <div class="spec-item">
+                <span class="spec-label">文件大小 / 字数</span>
+                <span class="spec-val" id="detailSize">1.2 KB / 320 字</span>
+              </div>
+              <div class="spec-item">
+                <span class="spec-label">最近修改时间</span>
+                <span class="spec-val" id="detailDate">2026-11-20</span>
+              </div>
+            </div>
+
+            <div class="detail-synopsis" id="detailSynopsis"></div>
+
+            <div class="detail-curator-note" id="detailCuratorNote">
+              "知识库档案实时索引，点击下方即可立即进入双栏工作台编辑或打包给 AI 协同。"
+              <div class="curator-sign">— AI 知识库守护引擎</div>
+            </div>
+
+            <div class="detail-actions-row">
+              <button class="btn-action-primary" id="btnOpenInEditor">
+                <span>✏️ 进入编辑器与双栏视图</span>
+              </button>
+              <button class="btn-action-secondary" id="btnTriggerAiFromSheet">
+                <span>🤖 打包发送给 AI</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
     </main>
   </div>
 
@@ -182,6 +314,10 @@
     <div class="mobile-nav-item active" id="mNavPreview">
       <span class="mobile-nav-icon">👁️</span>
       <span>预览</span>
+    </div>
+    <div class="mobile-nav-item" id="mNavShelf">
+      <span class="mobile-nav-icon">📼</span>
+      <span>3D陈列</span>
     </div>
     <div class="mobile-nav-item" id="mNavAi">
       <span class="mobile-nav-icon">🤖</span>
