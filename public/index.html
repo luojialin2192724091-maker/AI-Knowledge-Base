@@ -112,38 +112,14 @@
 
         <div class="top-bar-actions">
           <span class="save-status-indicator" id="saveIndicator">已是最新</span>
-          <div class="view-mode-toggle">
-            <button class="view-btn" data-mode="edit">仅编辑</button>
-            <button class="view-btn active" data-mode="split">双栏对照</button>
-            <button class="view-btn" data-mode="preview">仅预览</button>
-            <button class="view-btn" data-mode="shelf" id="btnViewShelf">📼 3D陈列</button>
-          </div>
-          <button class="btn-action" id="btnToggleToc" title="查看文章目录大纲">
-            <span>📑</span> <span class="btn-text">大纲</span>
-          </button>
-          <button class="btn-action" id="btnOpenExportModal" title="导出与分享文档">
-            <span>📤</span> <span class="btn-text">导出</span>
-          </button>
-          <button class="btn-action primary" id="btnSaveFile" title="保存当前文档 (Ctrl+S)">
-            <span>💾</span> <span id="saveBtnText">保存</span>
-          </button>
-          <button class="btn-action" id="btnTriggerAiForThis" title="把当前文档打包发给 AI">
-            <span>🤖</span> <span class="btn-text">发给 AI</span>
-          </button>
-          <button class="btn-action icon-only" id="btnToggleSound" title="机械磁带音效开关">
-            <span id="soundIcon">🔊</span>
-          </button>
-          <button class="btn-action icon-only" id="btnToggleTheme" title="切换深色/浅色主题">
-            <span id="themeIcon">🌙</span>
-          </button>
-          <button class="btn-action icon-only" id="btnOpenServerConfig" title="服务器连接设置">
-            <span>⚙️</span>
+          <button class="btn-action danger icon-only" id="btnDeleteCurrentDoc" title="删除当前打开的文档" style="display:none; padding:4px 8px; font-size:12px;">
+            <span>🗑️</span>
           </button>
         </div>
       </div>
 
       <!-- Document Subbar (Recent tabs & stats) -->
-      <div class="doc-subbar">
+      <div class="doc-subbar" style="display: none;">
         <div class="recent-tabs-container" id="recentTabsContainer">
           <!-- Populated by JS -->
         </div>
@@ -165,8 +141,8 @@
         </div>
       </div>
 
-      <!-- Editor & Preview Workspace -->
-      <div class="workspace-container" id="workspaceContainer">
+      <!-- Editor & Preview Workspace (Hidden by default on initial 3D shelf entry) -->
+      <div class="workspace-container" id="workspaceContainer" style="display: none;">
         <!-- Editor Pane -->
         <div class="editor-pane" id="editorPane">
           <div class="editor-toolbar">
@@ -197,8 +173,8 @@
         </div>
       </div>
 
-      <!-- 3D Curved Shelf View Container (Leon Vasari Aesthetic) -->
-      <div class="shelf-workspace" id="shelfWorkspace" style="display: none;">
+      <!-- 3D Curved Shelf View Container (Leon Vasari Aesthetic - Default Entry) -->
+      <div class="shelf-workspace" id="shelfWorkspace" style="display: block;">
         <!-- Giant Background Halftone Kanji -->
         <div class="bg-kanji-wrap">
           <div class="kanji-col left">知識</div>
@@ -303,6 +279,9 @@
               <button class="btn-action-secondary" id="btnTriggerAiFromSheet">
                 <span>🤖 打包发送给 AI</span>
               </button>
+              <button class="btn-action danger" id="btnDeleteFromSheet" title="永久删除此文档">
+                <span>🗑️ 删除档案</span>
+              </button>
             </div>
           </div>
         </div>
@@ -310,62 +289,118 @@
     </main>
   </div>
 
-  <!-- Desktop Magnifying Dock -->
-  <div id="desktopDock">
-    <div class="dock-bar" id="dockBar">
-      <div class="dock-item" data-action="toggle-tree">
-        <div class="dock-icon-wrap">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/></svg>
+  <!-- Smart Adaptive Magnifying Dock (Bottom Dock in 3D Shelf ↔ Auto-Hide Left Bar in File View) -->
+  <div id="smartDockWrapper" class="smart-dock-wrapper dock-mode-bottom">
+    <div class="dock-edge-trigger" id="dockEdgeTrigger" title="鼠标移至左侧边缘展开导航栏">
+      <div class="dock-edge-handle"></div>
+    </div>
+    <div id="desktopDock">
+      <div class="dock-bar" id="dockBar">
+        <!-- 1. 3D陈列 ↔ 工作台切换 -->
+        <div class="dock-item" data-action="toggle-view" id="dockItemViewToggle">
+          <div class="dock-icon-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" id="dockViewToggleSvg"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+          </div>
+          <span class="dock-tooltip" id="dockViewToggleTooltip">进入文档工作台</span>
         </div>
-        <span class="dock-tooltip">文件目录</span>
-      </div>
-      <div class="dock-item" data-action="toggle-search">
-        <div class="dock-icon-wrap">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
+        <!-- 2. 文件目录 -->
+        <div class="dock-item" data-action="toggle-tree">
+          <div class="dock-icon-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/></svg>
+          </div>
+          <span class="dock-tooltip">文件目录</span>
         </div>
-        <span class="dock-tooltip">搜索文档</span>
-      </div>
-      <div class="dock-item" data-action="new-doc">
-        <div class="dock-icon-wrap">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/></svg>
+        <!-- 3. 全局搜索 -->
+        <div class="dock-item" data-action="toggle-search">
+          <div class="dock-icon-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
+          </div>
+          <span class="dock-tooltip">搜索文档</span>
         </div>
-        <span class="dock-tooltip">新建文档</span>
-      </div>
-      <div class="dock-item" data-action="upload-pdf">
-        <div class="dock-icon-wrap">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><text x="7" y="17" font-size="6" fill="currentColor" stroke="none" font-weight="bold">PDF</text></svg>
+        <!-- 4. 新建文档 -->
+        <div class="dock-item" data-action="new-doc">
+          <div class="dock-icon-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/></svg>
+          </div>
+          <span class="dock-tooltip">新建文档</span>
         </div>
-        <span class="dock-tooltip">导入 PDF</span>
-      </div>
-      <div class="dock-item" data-action="upload-img">
-        <div class="dock-icon-wrap">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+        <!-- 5. 保存文档 -->
+        <div class="dock-item" data-action="save-file">
+          <div class="dock-icon-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+          </div>
+          <span class="dock-tooltip">保存文档 (Ctrl+S)</span>
         </div>
-        <span class="dock-tooltip">上传图片</span>
-      </div>
-      <div class="dock-item" data-action="open-qr">
-        <div class="dock-icon-wrap">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="3" height="3"/><line x1="21" y1="14" x2="21" y2="17"/><line x1="17" y1="21" x2="21" y2="21"/></svg>
+        <!-- 6. 目录大纲 -->
+        <div class="dock-item" data-action="toggle-toc">
+          <div class="dock-icon-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+          </div>
+          <span class="dock-tooltip">文章大纲</span>
         </div>
-        <span class="dock-tooltip">扫码直连</span>
-      </div>
-      <div class="dock-item" data-action="install-app">
-        <div class="dock-icon-wrap">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="2"/><line x1="12" y1="10" x2="12" y2="16"/><polyline points="9 13 12 16 15 13"/></svg>
+        <!-- 7. 导出分享 -->
+        <div class="dock-item" data-action="export-file">
+          <div class="dock-icon-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 002 2h12a2 2 0 002-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
+          </div>
+          <span class="dock-tooltip">导出与打印</span>
         </div>
-        <span class="dock-tooltip">安装 APP</span>
-      </div>
-      <div class="dock-item" data-action="ai-bridge">
-        <div class="dock-icon-wrap">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="12" rx="2"/><circle cx="9" cy="10" r="1.2"/><circle cx="15" cy="10" r="1.2"/><path d="M9 14h6"/><line x1="8" y1="2" x2="8" y2="4"/><line x1="16" y1="2" x2="16" y2="4"/><path d="M6 16v3a1 1 0 001 1h10a1 1 0 001-1v-3"/></svg>
+        <!-- 8. 导入 PDF -->
+        <div class="dock-item" data-action="upload-pdf">
+          <div class="dock-icon-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><text x="7" y="17" font-size="6" fill="currentColor" stroke="none" font-weight="bold">PDF</text></svg>
+          </div>
+          <span class="dock-tooltip">导入 PDF</span>
         </div>
-        <span class="dock-tooltip">AI 桥</span>
-      </div>
-      <div class="dock-item" data-action="check-update">
-        <div class="dock-icon-wrap">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0114.85-3.36L23 10"/><path d="M20.49 15a9 9 0 01-14.85 3.36L1 14"/></svg>
+        <!-- 9. 上传图片 -->
+        <div class="dock-item" data-action="upload-img">
+          <div class="dock-icon-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+          </div>
+          <span class="dock-tooltip">上传图片</span>
         </div>
-        <span class="dock-tooltip">检查更新</span>
+        <!-- 10. AI 联动桥 -->
+        <div class="dock-item" data-action="ai-bridge">
+          <div class="dock-icon-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="12" rx="2"/><circle cx="9" cy="10" r="1.2"/><circle cx="15" cy="10" r="1.2"/><path d="M9 14h6"/><line x1="8" y1="2" x2="8" y2="4"/><line x1="16" y1="2" x2="16" y2="4"/><path d="M6 16v3a1 1 0 001 1h10a1 1 0 001-1v-3"/></svg>
+          </div>
+          <span class="dock-tooltip">AI 联动桥</span>
+        </div>
+        <!-- 11. 手机扫码 -->
+        <div class="dock-item" data-action="open-qr">
+          <div class="dock-icon-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="3" height="3"/><line x1="21" y1="14" x2="21" y2="17"/><line x1="17" y1="21" x2="21" y2="21"/></svg>
+          </div>
+          <span class="dock-tooltip">扫码直连</span>
+        </div>
+        <!-- 12. 安装 APP -->
+        <div class="dock-item" data-action="install-app">
+          <div class="dock-icon-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="2"/><line x1="12" y1="10" x2="12" y2="16"/><polyline points="9 13 12 16 15 13"/></svg>
+          </div>
+          <span class="dock-tooltip">安装 APP</span>
+        </div>
+        <!-- 13. 检查更新 -->
+        <div class="dock-item" data-action="check-update">
+          <div class="dock-icon-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0114.85-3.36L23 10"/><path d="M20.49 15a9 9 0 01-14.85 3.36L1 14"/></svg>
+          </div>
+          <span class="dock-tooltip">检查更新</span>
+        </div>
+        <!-- 14. 切换主题 -->
+        <div class="dock-item" data-action="toggle-theme">
+          <div class="dock-icon-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
+          </div>
+          <span class="dock-tooltip">深浅主题</span>
+        </div>
+        <!-- 15. 系统设置 -->
+        <div class="dock-item" data-action="open-settings">
+          <div class="dock-icon-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-2 2 2 2 0 01-2-2v-.09A1.65 1.65 0 0010 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 01-2-2 2 2 0 012-2h.09A1.65 1.65 0 004.6 10a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06a1.65 1.65 0 001.82.33H10a1.65 1.65 0 001-1.51V3a2 2 0 012-2 2 2 0 012 2v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 0 2 2 0 010 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V10a1.65 1.65 0 001.51 1H21a2 2 0 012 2 2 2 0 01-2 2h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
+          </div>
+          <span class="dock-tooltip">服务设置</span>
+        </div>
       </div>
     </div>
   </div>
@@ -516,6 +551,14 @@
         <div class="form-group">
           <label>文件名 (需含 .md 后缀)：</label>
           <input type="text" id="newDocFilename" placeholder="my_new_note.md" />
+        </div>
+        <div class="form-group">
+          <label>文档简介 / 摘要说明（展示在 3D 陈列与卡片中）：</label>
+          <input type="text" id="newDocDesc" placeholder="简要描述文档核心内容与用途..." />
+        </div>
+        <div class="form-group">
+          <label>初始正文内容（可选）：</label>
+          <textarea id="newDocContent" style="min-height: 80px;" placeholder="可在创建时直接写入初始 Markdown 内容，或创建后在双栏工作台编辑..."></textarea>
         </div>
       </div>
       <div class="modal-footer">

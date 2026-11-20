@@ -418,6 +418,19 @@ app.post('/api/ai/writeback', (req, res) => {
   }
 });
 
+// SPA Fallback & Direct Document Access Handler
+app.use((req, res, next) => {
+  if (req.path.startsWith('/api/')) return next();
+  const rawPath = decodeURIComponent(req.path.replace(/^\//, ''));
+  if (rawPath) {
+    const safeKbPath = path.normalize(path.join(KB_DIR, rawPath));
+    if (safeKbPath.startsWith(KB_DIR) && fs.existsSync(safeKbPath) && fs.statSync(safeKbPath).isFile()) {
+      return res.redirect(`/?file=${encodeURIComponent(rawPath)}`);
+    }
+  }
+  res.sendFile(path.join(PUBLIC_DIR, 'index.html'));
+});
+
 // Start Server
 app.listen(PORT, '0.0.0.0', () => {
   const ips = getLocalIPs();

@@ -49,7 +49,7 @@ let currentContent = '';
 let isDirty = false;
 let treeData = [];
 let serverInfo = null;
-let currentViewMode = 'split';
+let currentViewMode = 'shelf';
 
 // DOM Elements
 const sidebar = document.getElementById('sidebar');
@@ -312,6 +312,57 @@ async function loadFile(relPath) {
       setMobileView('preview');
       renderConnectionGuideCard();
     }
+  }
+}
+
+// Universal Document Deletion with confirmation and auto-refresh
+async function deleteDocument(relPath) {
+  if (!relPath) return;
+  const fileName = relPath.split('/').pop();
+  if (fileName === 'INDEX.md') {
+    showToast('知识库根索引 INDEX.md 是核心文件，不可删除', 'warning');
+    return;
+  }
+
+  const confirmed = confirm(`⚠️ 确定要删除此文档吗？\n\n文档名称：${fileName}\n文件路径：${relPath}\n\n此操作将永久移除该文件，无法撤销！`);
+  if (!confirmed) return;
+
+  try {
+    const res = await safeFetch(apiUrl(`/api/file?path=${encodeURIComponent(relPath)}`), {
+      method: 'DELETE'
+    });
+    const data = await res.json();
+    if (data.success) {
+      showToast(`已成功删除文档：${fileName}`);
+      try {
+        localStorage.removeItem(`ai_kb_doc_${relPath}`);
+      } catch (e) {}
+
+      // Close detail sheet if open
+      if (typeof closeDetailSheet === 'function') {
+        closeDetailSheet();
+      }
+
+      // Smooth 3D shelf index safe adjust
+      if (typeof shelfCurrentIndex !== 'undefined' && typeof shelfDocs !== 'undefined' && shelfDocs.length > 1) {
+        shelfCurrentIndex = Math.max(0, Math.min(shelfCurrentIndex, shelfDocs.length - 2));
+        shelfTargetPos = shelfCurrentIndex;
+      }
+
+      await loadTree();
+      if (typeof refreshShelfWithTree === 'function') {
+        refreshShelfWithTree();
+      }
+
+      // If deleted active file, fallback safely to INDEX.md
+      if (currentPath === relPath) {
+        await loadFile('INDEX.md');
+      }
+    } else {
+      showToast(data.error || '删除失败', 'error');
+    }
+  } catch (err) {
+    showToast('删除请求发生异常: ' + err.message, 'error');
   }
 }
 
@@ -712,6 +763,10 @@ function setViewMode(mode) {
   const workspaceContainer = document.querySelector('.workspace-container');
   const docSubbar = document.querySelector('.doc-subbar');
   const shelfWorkspace = document.getElementById('shelfWorkspace');
+  const smartDock = document.getElementById('smartDockWrapper');
+  const btnDeleteDoc = document.getElementById('btnDeleteCurrentDoc');
+  const viewToggleTooltip = document.getElementById('dockViewToggleTooltip');
+  const viewToggleSvg = document.getElementById('dockViewToggleSvg');
 
   if (mode === 'shelf') {
     if (workspaceContainer) workspaceContainer.style.display = 'none';
@@ -720,12 +775,31 @@ function setViewMode(mode) {
       shelfWorkspace.style.display = 'block';
       if (typeof activateShelfLoop === 'function') activateShelfLoop();
     }
+    if (smartDock) {
+      smartDock.classList.remove('dock-mode-left', 'dock-revealed');
+      smartDock.classList.add('dock-mode-bottom');
+    }
+    if (btnDeleteDoc) btnDeleteDoc.style.display = 'none';
+    if (viewToggleTooltip) viewToggleTooltip.textContent = '进入文档工作台';
+    if (viewToggleSvg) {
+      viewToggleSvg.innerHTML = '<rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="9" y1="3" x2="9" y2="21"/>';
+    }
     return;
   }
 
+  // File viewing / editing modes
   if (shelfWorkspace) shelfWorkspace.style.display = 'none';
   if (workspaceContainer) workspaceContainer.style.display = 'flex';
   if (docSubbar) docSubbar.style.display = 'flex';
+  if (smartDock) {
+    smartDock.classList.remove('dock-mode-bottom');
+    smartDock.classList.add('dock-mode-left');
+  }
+  if (btnDeleteDoc) btnDeleteDoc.style.display = 'inline-flex';
+  if (viewToggleTooltip) viewToggleTooltip.textContent = '返回 3D 陈列';
+  if (viewToggleSvg) {
+    viewToggleSvg.innerHTML = '<path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="12" r="2"/><circle cx="16" cy="12" r="2"/>';
+  }
 
   if (!editorPane || !previewPane) return;
   if (mode === 'edit') {
@@ -874,6 +948,42 @@ function setupEditor() {
       }
     }
   });
+
+  // Intercept Markdown Links to Prevent White Screen Navigation Bug
+  if (previewContent) {
+    previewContent.addEventListener('click', (e) => {
+      const link = e.target.closest('a');
+      if (!link) return;
+      const href = link.getAttribute('href');
+      if (!href) return;
+
+      // External links
+      if (/^(https?:|\/\/|mailto:|tel:)/i.test(href)) {
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        return;
+      }
+
+      // In-page hash link
+      if (href.startsWith('#')) return;
+
+      // Internal document links: intercept to avoid browser 404 navigation!
+      e.preventDefault();
+      const targetPath = decodeURIComponent(href.replace(/^\.?\//, ''));
+      if (targetPath.startsWith('assets/')) {
+        window.open('/' + targetPath, '_blank');
+        return;
+      }
+      if (targetPath.startsWith('raw_pdfs/')) {
+        window.open('/' + targetPath, '_blank');
+        return;
+      }
+      loadFile(targetPath);
+      if (currentViewMode === 'shelf') {
+        setViewMode('split');
+      }
+    });
+  }
 }
 
 // 9. Modals Management
@@ -1059,6 +1169,14 @@ function setupModals() {
       }
       if (!filename.endsWith('.md')) filename += '.md';
       const relPath = `${folder}/${filename}`;
+      const descInput = document.getElementById('newDocDesc');
+      const desc = descInput ? descInput.value.trim() : '';
+      const contentInput = document.getElementById('newDocContent');
+      const customContent = contentInput ? contentInput.value.trim() : '';
+
+      const docTitle = filename.replace('.md', '').replace(/_/g, ' ');
+      const today = new Date().toISOString().slice(0, 10);
+      const initialMarkdown = customContent || `# ${docTitle}\n\n> 归属目录：\`${folder}\`\n> 文档说明：${desc || '暂无详细描述'}\n> 创建时间：${today}\n\n在这里开始记录您的思考与知识内容...`;
 
       try {
         const res = await safeFetch(apiUrl('/api/file'), {
@@ -1066,19 +1184,45 @@ function setupModals() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             path: relPath,
-            content: `# ${filename.replace('.md', '')}\n\n写下您的第一行内容...`
+            content: initialMarkdown
           })
         });
         const data = await res.json();
         if (data.success) {
           closeModal('newDocModal');
           if (fileInput) fileInput.value = '';
+          if (descInput) descInput.value = '';
+          if (contentInput) contentInput.value = '';
           showToast('新建文档成功！');
           await loadTree();
-          loadFile(relPath);
+          if (typeof refreshShelfWithTree === 'function') {
+            refreshShelfWithTree();
+          }
+          await loadFile(relPath);
+          setViewMode('split');
+        } else {
+          showToast(data.error || '新建失败', 'error');
         }
       } catch (e) {
-        showToast('新建失败', 'error');
+        showToast('新建失败: ' + e.message, 'error');
+      }
+    };
+  }
+
+  // Delete current opened document button (top bar)
+  const btnDeleteCurrent = document.getElementById('btnDeleteCurrentDoc');
+  if (btnDeleteCurrent) {
+    btnDeleteCurrent.onclick = () => {
+      deleteDocument(currentPath);
+    };
+  }
+
+  // Delete document button from detail sheet
+  const btnDeleteSheet = document.getElementById('btnDeleteFromSheet');
+  if (btnDeleteSheet) {
+    btnDeleteSheet.onclick = () => {
+      if (shelfDocs && shelfDocs[shelfCurrentIndex]) {
+        deleteDocument(shelfDocs[shelfCurrentIndex].path);
       }
     };
   }
@@ -1444,12 +1588,29 @@ window.addEventListener('DOMContentLoaded', async () => {
   const btnCloseTocEl = document.getElementById('btnCloseToc');
   if (btnCloseTocEl) btnCloseTocEl.onclick = closeToc;
 
-  if (window.innerWidth <= 820) {
-    setMobileView('preview');
-  }
   await initStatus();
   await loadTree();
-  await loadFile('INDEX.md');
+
+  // Check URL query parameters for direct file navigation (Fixes white screen & supports direct links)
+  const urlParams = new URLSearchParams(window.location.search);
+  const targetFile = urlParams.get('file');
+
+  if (targetFile) {
+    await loadFile(targetFile);
+    if (window.innerWidth <= 820) {
+      setMobileView('preview');
+    } else {
+      setViewMode('split');
+    }
+  } else {
+    // Default entry: Direct 3D shelf view on desktop, preview on mobile
+    await loadFile('INDEX.md');
+    if (window.innerWidth <= 820) {
+      setMobileView('shelf');
+    } else {
+      setViewMode('shelf');
+    }
+  }
 
   // Silent automatic update check after 2.5s
   setTimeout(() => {
@@ -1895,34 +2056,59 @@ function refreshShelfWithTree() {
   buildTimelineRuler();
 }
 
-// SVG Cover Artwork Generator
+// SVG Cover Artwork Generator - Structured Visual Card
 function generateCoverSVG(doc) {
   const p = doc.palette || ["#1F3FB0", "#E67E22", "#FDFEFE"];
-  const displayTitle = (doc.title || 'ARCHIVE').toUpperCase().slice(0, 22);
+  const rawFileName = doc.path ? doc.path.split('/').pop() : (doc.title || 'ARCHIVE');
+  const displayTitle = rawFileName.replace(/\.[^/.]+$/, '').toUpperCase().slice(0, 18);
   const displayJp = doc.jpTitle || '知識';
-  const displaySub = (doc.romaji || doc.category || 'AI UNIVERSAL ARCHIVE').toUpperCase();
-  const year = doc.year || 2026;
+  const folder = doc.path && doc.path.includes('/') ? doc.path.split('/')[0].toUpperCase() : 'ROOT';
+  const serial = String((doc.id || 0) + 1).padStart(2, '0');
+  const ext = (doc.ext || '.md').replace('.', '').toUpperCase();
+
+  // 2 structured lines of text preview
+  const synopsisClean = (doc.synopsis || '知识库本地档案，秒级响应，离线就绪。').replace(/[#*`]/g, '');
+  const previewLine1 = synopsisClean.slice(0, 22);
+  const previewLine2 = synopsisClean.slice(22, 46) || `${doc.path || 'INDEX.MD'} 实时同步完成`;
 
   return `
     <svg viewBox="0 0 240 380" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
-      <rect width="240" height="380" fill="${p[0]}" />
-      <circle cx="120" cy="160" r="76" fill="${p[1]}" opacity="0.88" />
-      <path d="M0,240 Q120,180 240,240 L240,380 L0,380 Z" fill="${p[2]}" opacity="0.18" />
-      <line x1="20" y1="40" x2="220" y2="40" stroke="rgba(255,255,255,0.25)" stroke-width="1.5" />
-      <text x="120" y="185" font-family="'Noto Sans JP', sans-serif" font-weight="800" font-size="58" fill="#FFFFFF" text-anchor="middle" letter-spacing="3">${displayJp}</text>
-      <rect x="0" y="0" width="240" height="28" fill="rgba(0,0,0,0.5)" />
-      <text x="12" y="18" font-family="'Inter Tight', sans-serif" font-size="9" font-weight="600" fill="#EAEAEA" letter-spacing="1">AI UNIVERSAL ARCHIVE</text>
-      <text x="228" y="18" font-family="'Inter Tight', sans-serif" font-size="9" font-weight="600" fill="#EAEAEA" text-anchor="end" letter-spacing="1">${year}</text>
+      <!-- Background base -->
+      <rect width="240" height="380" fill="${p[0]}" rx="3" />
       
-      <rect x="14" y="275" width="212" height="85" fill="#141414" rx="2" />
-      <rect x="14" y="275" width="212" height="4" fill="${p[1]}" />
-      <text x="24" y="300" font-family="'Inter Tight', sans-serif" font-size="13" font-weight="600" fill="#FFFFFF" letter-spacing="0.5">${displayTitle}</text>
-      <text x="24" y="316" font-family="'Noto Sans JP', sans-serif" font-size="9.5" font-weight="500" fill="rgba(255,255,255,0.6)">${displaySub}</text>
-      <text x="24" y="342" font-family="'Inter Tight', sans-serif" font-size="8.5" font-weight="600" fill="${p[1]}" letter-spacing="1">${doc.ext ? doc.ext.toUpperCase() : 'DOC'} // ${doc.size || 'READY'}</text>
+      <!-- Top Serial & Classification Header -->
+      <rect x="0" y="0" width="240" height="32" fill="rgba(10,12,16,0.72)" />
+      <rect x="12" y="7" width="56" height="18" fill="rgba(255,255,255,0.12)" rx="3" />
+      <text x="40" y="20" font-family="'Inter Tight', sans-serif" font-size="9.5" font-weight="700" fill="#60A5FA" text-anchor="middle" letter-spacing="0.5">DOC #${serial}</text>
       
-      <rect x="154" y="325" width="62" height="22" fill="#EAE6DF" rx="1" />
-      <text x="185" y="336" font-family="'Inter Tight', sans-serif" font-size="6.5" font-weight="600" fill="#141414" text-anchor="middle" letter-spacing="0.5">VHS Hi-Fi</text>
-      <text x="185" y="343" font-family="'Inter Tight', sans-serif" font-size="5.5" font-weight="600" fill="#666" text-anchor="middle">OFFLINE // SP</text>
+      <rect x="180" y="7" width="48" height="18" fill="rgba(255,255,255,0.08)" rx="3" />
+      <text x="204" y="20" font-family="'Inter Tight', sans-serif" font-size="9" font-weight="700" fill="#EAEAEA" text-anchor="middle" letter-spacing="0.5">${ext}</text>
+      <line x1="0" y1="32" x2="240" y2="32" stroke="rgba(255,255,255,0.14)" stroke-width="1" />
+
+      <!-- Hero Visual Zone (File picture/symbol + Kanji graphic) -->
+      <circle cx="120" cy="130" r="58" fill="${p[1]}" opacity="0.9" />
+      <path d="M0,195 Q120,155 240,195 L240,380 L0,380 Z" fill="${p[2]}" opacity="0.14" />
+      <text x="120" y="148" font-family="'Noto Sans JP', sans-serif" font-weight="800" font-size="44" fill="#FFFFFF" text-anchor="middle" letter-spacing="2">${displayJp}</text>
+      
+      <!-- Structured File Text Preview Card Zone -->
+      <rect x="10" y="215" width="220" height="152" fill="#121316" rx="5" />
+      <rect x="10" y="215" width="220" height="3.5" fill="${p[1]}" />
+      
+      <!-- File Title (Clean & single line) -->
+      <text x="20" y="240" font-family="'Inter Tight', sans-serif" font-size="13" font-weight="700" fill="#FFFFFF" letter-spacing="0.3">${displayTitle}</text>
+      <text x="20" y="255" font-family="'Inter Tight', sans-serif" font-size="8.5" font-weight="600" fill="rgba(255,255,255,0.45)" letter-spacing="0.5">${folder}</text>
+      <line x1="20" y1="264" x2="220" y2="264" stroke="rgba(255,255,255,0.1)" stroke-width="1" />
+
+      <!-- Text excerpt preview (2 structured lines) -->
+      <text x="20" y="284" font-family="'Newsreader', Georgia, serif" font-size="10.5" fill="rgba(255,255,255,0.85)">${previewLine1}</text>
+      <text x="20" y="302" font-family="'Newsreader', Georgia, serif" font-size="10" fill="rgba(255,255,255,0.55)">${previewLine2}</text>
+
+      <!-- Footer specs pill -->
+      <rect x="20" y="328" width="80" height="20" fill="rgba(255,255,255,0.08)" rx="3" />
+      <text x="60" y="342" font-family="'Inter Tight', sans-serif" font-size="8.5" font-weight="600" fill="${p[1]}" text-anchor="middle">${doc.size || 'READY'}</text>
+
+      <rect x="146" y="328" width="74" height="20" fill="#ECE8E0" rx="3" />
+      <text x="183" y="342" font-family="'Inter Tight', sans-serif" font-size="8" font-weight="700" fill="#141414" text-anchor="middle">OFFLINE // SP</text>
     </svg>
   `;
 }
@@ -2161,9 +2347,19 @@ function updateShelfCaption(doc) {
   metaEl.animate(wipeOut, tOut);
 
   a.onfinish = () => {
-    titleEl.textContent = (doc.title || 'ARCHIVE').toUpperCase();
-    subEl.textContent = `${doc.jpTitle || '知識'} • ${doc.romaji || doc.category || 'UNIVERSAL ARCHIVE'}`;
-    metaEl.textContent = `${doc.year || 2026} — ${doc.category || 'DOCUMENT'} / ${doc.size || 'READY'}`;
+    // 标题精简：图片下方的主文字改为文件名称，单行截断
+    const rawFileName = doc.path ? doc.path.split('/').pop() : (doc.title || 'INDEX.MD');
+    titleEl.textContent = rawFileName;
+    titleEl.title = rawFileName;
+
+    // 简介排版：文件名称下方增加一行文件夹/文件内容简介，低饱和辅助色，单行或两行轻量补充
+    const folder = doc.path && doc.path.includes('/') ? doc.path.split('/')[0] : 'ROOT';
+    const cleanDesc = (doc.synopsis || '知识库归档文档，支持离线检索与双栏编辑。').replace(/[#*`]/g, '');
+    subEl.textContent = `${folder} • ${cleanDesc}`;
+    subEl.title = `${folder} • ${cleanDesc}`;
+
+    const serial = String((doc.id || 0) + 1).padStart(2, '0');
+    metaEl.textContent = `DOC #${serial} — ${doc.category || 'DOCUMENT'} // ${doc.size || 'READY'}`;
 
     titleEl.animate(wipeIn, tIn);
     subEl.animate(wipeIn, tIn);
@@ -2456,20 +2652,21 @@ function initShelfEngine() {
 
 
 // ============================================
-// DESKTOP MAGNIFYING DOCK
+// SMART ADAPTIVE MAGNIFYING DOCK (Bottom Dock ↔ Auto-Hide Left Bar)
 // ============================================
 (function initDesktopDock() {
+  const smartDock = document.getElementById('smartDockWrapper');
   const dock = document.getElementById('dockBar');
   if (!dock) return;
 
   const items = Array.from(dock.querySelectorAll('.dock-item'));
   if (!items.length) return;
 
-  // Magnification parameters
-  const DOCK_BASE = 48;
-  const DOCK_MAX = 72;
-  const DOCK_SIGMA = 60;
-  const DOCK_LERP = 0.15;
+  // Magnification parameters (Physical width & height resizing, zero transform scale overlap)
+  const DOCK_BASE = 44;
+  const DOCK_MAX = 68;
+  const DOCK_SIGMA = 55;
+  const DOCK_LERP = 0.16;
 
   // Current animated sizes
   const currentSizes = items.map(() => DOCK_BASE);
@@ -2477,11 +2674,12 @@ function initShelfEngine() {
   let dockAnimating = false;
   let mouseInDock = false;
 
-  // Get horizontal center of each item
+  // Get item center coordinates (X for horizontal bottom dock, Y for vertical left dock)
   function getItemCenters() {
+    const isLeft = smartDock && smartDock.classList.contains('dock-mode-left');
     return items.map(item => {
       const rect = item.getBoundingClientRect();
-      return rect.left + rect.width / 2;
+      return isLeft ? (rect.top + rect.height / 2) : (rect.left + rect.width / 2);
     });
   }
 
@@ -2495,7 +2693,7 @@ function initShelfEngine() {
     let needsUpdate = false;
     for (let i = 0; i < items.length; i++) {
       const diff = targetSizes[i] - currentSizes[i];
-      if (Math.abs(diff) > 0.3) {
+      if (Math.abs(diff) > 0.25) {
         currentSizes[i] += diff * DOCK_LERP;
         needsUpdate = true;
       } else {
@@ -2520,13 +2718,14 @@ function initShelfEngine() {
     }
   }
 
-  // Mouse move handler
+  // Mouse move handler (adaptive for bottom horizontal vs left vertical)
   dock.addEventListener('mousemove', (e) => {
     mouseInDock = true;
-    const mouseX = e.clientX;
+    const isLeft = smartDock && smartDock.classList.contains('dock-mode-left');
+    const mouseCoord = isLeft ? e.clientY : e.clientX;
     const centers = getItemCenters();
     for (let i = 0; i < items.length; i++) {
-      const dist = Math.abs(mouseX - centers[i]);
+      const dist = Math.abs(mouseCoord - centers[i]);
       const scale = DOCK_BASE + (DOCK_MAX - DOCK_BASE) * gaussian(dist, DOCK_SIGMA);
       targetSizes[i] = scale;
     }
@@ -2542,8 +2741,55 @@ function initShelfEngine() {
     startAnim();
   });
 
-  // ---- Click handlers ----
+  // Left Edge Auto-Hide Triggers & Mouse Tracking
+  const edgeTrigger = document.getElementById('dockEdgeTrigger');
+  if (edgeTrigger) {
+    edgeTrigger.addEventListener('mouseenter', () => {
+      if (smartDock && smartDock.classList.contains('dock-mode-left')) {
+        smartDock.classList.add('dock-revealed');
+      }
+    });
+  }
+
+  window.addEventListener('mousemove', (e) => {
+    if (!smartDock || !smartDock.classList.contains('dock-mode-left')) return;
+    if (e.clientX <= 26) {
+      smartDock.classList.add('dock-revealed');
+    } else if (e.clientX > 130) {
+      const treePanel = document.getElementById('dockTreePanel');
+      const searchPanel = document.getElementById('dockSearchPanel');
+      const isPanelOpen = (treePanel && treePanel.style.display !== 'none') || (searchPanel && searchPanel.style.display !== 'none');
+      if (!isPanelOpen && !smartDock.contains(e.target)) {
+        smartDock.classList.remove('dock-revealed');
+      }
+    }
+  });
+
+  if (smartDock) {
+    smartDock.addEventListener('mouseleave', () => {
+      const treePanel = document.getElementById('dockTreePanel');
+      const searchPanel = document.getElementById('dockSearchPanel');
+      const isPanelOpen = (treePanel && treePanel.style.display !== 'none') || (searchPanel && searchPanel.style.display !== 'none');
+      if (!isPanelOpen) {
+        smartDock.classList.remove('dock-revealed');
+      }
+    });
+  }
+
+  // ---- 15 Full Feature Click handlers ----
   const dockActions = {
+    'toggle-view': () => {
+      if (currentViewMode === 'shelf') {
+        setViewMode('split');
+        if (currentPath) {
+          loadFile(currentPath);
+        } else {
+          loadFile('INDEX.md');
+        }
+      } else {
+        setViewMode('shelf');
+      }
+    },
     'toggle-tree': () => {
       toggleDockPanel('dockTreePanel');
       closeDockPanel('dockSearchPanel');
@@ -2559,11 +2805,28 @@ function initShelfEngine() {
     'new-doc': () => {
       if (typeof openModal === 'function') openModal('newDocModal');
     },
+    'save-file': () => {
+      if (typeof saveCurrentFile === 'function') {
+        saveCurrentFile();
+      }
+    },
+    'toggle-toc': () => {
+      if (typeof toggleToc === 'function') {
+        toggleToc();
+      }
+    },
+    'export-file': () => {
+      if (typeof openModal === 'function') openModal('exportModal');
+    },
     'upload-pdf': () => {
       if (typeof openModal === 'function') openModal('uploadPdfModal');
     },
     'upload-img': () => {
       if (typeof openModal === 'function') openModal('uploadImgModal');
+    },
+    'ai-bridge': () => {
+      if (typeof openAiBridgeModal === 'function') openAiBridgeModal();
+      else if (typeof openModal === 'function') openModal('aiBridgeModal');
     },
     'open-qr': () => {
       if (typeof openModal === 'function') openModal('qrModal');
@@ -2575,12 +2838,19 @@ function initShelfEngine() {
         if (btn) btn.click();
       }
     },
-    'ai-bridge': () => {
-      if (typeof openAiBridgeModal === 'function') openAiBridgeModal();
-      else if (typeof openModal === 'function') openModal('aiBridgeModal');
-    },
     'check-update': () => {
       if (typeof checkForUpdates === 'function') checkForUpdates(true);
+    },
+    'toggle-theme': () => {
+      if (typeof toggleTheme === 'function') {
+        toggleTheme();
+      } else {
+        const btn = document.getElementById('btnToggleTheme');
+        if (btn) btn.click();
+      }
+    },
+    'open-settings': () => {
+      if (typeof openModal === 'function') openModal('serverConfigModal');
     }
   };
 
@@ -2599,6 +2869,14 @@ function initShelfEngine() {
     const searchPanel = document.getElementById('dockSearchPanel');
     const isTreeOpen = treePanel && treePanel.style.display !== 'none' && treePanel.style.display !== '';
     const isSearchOpen = searchPanel && searchPanel.style.display !== 'none' && searchPanel.style.display !== '';
+
+    if (smartDock) {
+      if (isTreeOpen || isSearchOpen) {
+        smartDock.classList.add('panel-open', 'dock-revealed');
+      } else {
+        smartDock.classList.remove('panel-open');
+      }
+    }
 
     items.forEach(item => {
       const act = item.getAttribute('data-action');
