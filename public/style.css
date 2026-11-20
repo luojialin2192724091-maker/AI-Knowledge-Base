@@ -2669,3 +2669,14 @@ body {
     display: none !important;
   }
 }
+
+/* Suppress third-party browser extension injected floating widgets */
+immersive-translate-element,
+[class*="immersive-translate"],
+[id*="immersive-translate"],
+[class*="viitor"],
+[id*="viitor"] {
+  display: none !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
