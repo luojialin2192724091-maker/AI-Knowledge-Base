@@ -1,10 +1,14 @@
 @echo off
-title AI 通用知识库服务
-chcp 65001 >nul
 cd /d "%~dp0"
-echo ========================================================
-echo        正在启动 AI 通用资料库 (电脑+手机跨端服务)...
-echo ========================================================
-echo.
-node server/index.js
-pause
+netstat -ano | findstr ":3000 " >nul
+if %errorlevel% neq 0 (
+    start "" /b node server\index.js
+)
+if exist "C:\Program Files\Google\Chrome\Application\chrome.exe" (
+    start "" "C:\Program Files\Google\Chrome\Application\chrome.exe" --app=http://127.0.0.1:3000
+) else if exist "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" (
+    start "" "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" --app=http://127.0.0.1:3000
+) else (
+    start http://127.0.0.1:3000
+)
+exit
