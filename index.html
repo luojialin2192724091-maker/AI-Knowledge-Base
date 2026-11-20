@@ -501,7 +501,7 @@
        ======================================================== */
     .timeline-wrapper {
       position: absolute;
-      bottom: 22px;
+      bottom: 96px;
       left: 0;
       right: 0;
       display: flex;
@@ -895,6 +895,118 @@
       .timeline-wrapper {
         padding: 0 16px;
       }
+    }
+
+    /* ========================================================
+       Bencho Dark-Mode Magnifying Dock
+       ======================================================== */
+    :root {
+      --dock-bg: rgba(24, 24, 28, 0.72);
+      --dock-border: rgba(255, 255, 255, 0.09);
+      --dock-highlight: rgba(255, 255, 255, 0.14);
+      --tile-bg: #18181C;
+      --tile-border: rgba(255, 255, 255, 0.10);
+      --text: #F4F4F5;
+      --muted: #A1A1AA;
+      --dot: #E4E4E7;
+      --tooltip-bg: rgba(24, 24, 28, 0.94);
+    }
+
+    #desktopDock {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 9000;
+      pointer-events: none;
+    }
+
+    .dock-bar {
+      display: flex;
+      align-items: flex-end;
+      gap: 5px;
+      padding: 10px 14px;
+      background: var(--dock-bg);
+      backdrop-filter: blur(24px) saturate(190%);
+      -webkit-backdrop-filter: blur(24px) saturate(190%);
+      border: 1px solid var(--dock-border);
+      border-radius: 22px;
+      box-shadow: 0 12px 38px rgba(0, 0, 0, 0.45), inset 0 1px 0 var(--dock-highlight);
+      pointer-events: auto;
+    }
+
+    .dock-item {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 48px;
+      height: 48px;
+      cursor: pointer;
+      will-change: width, height;
+      flex-shrink: 0;
+    }
+
+    .dock-icon-wrap {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--tile-bg);
+      border: 1px solid var(--tile-border);
+      border-radius: 14px;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      color: rgba(255, 255, 255, 0.88);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      transition: background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, color 0.2s ease;
+    }
+
+    .dock-item:hover .dock-icon-wrap {
+      background: #24242C;
+      border-color: rgba(255, 255, 255, 0.24);
+      color: #fff;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+    }
+
+    .dock-item:active .dock-icon-wrap {
+      background: rgba(45, 45, 55, 0.95);
+      transform: translateY(1px);
+    }
+
+    .dock-icon-wrap svg {
+      width: 20px;
+      height: 20px;
+      flex-shrink: 0;
+      stroke: currentColor;
+    }
+
+    .dock-tooltip {
+      position: absolute;
+      bottom: calc(100% + 14px);
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--tooltip-bg);
+      color: #F4F4F5;
+      font-size: 11px;
+      font-weight: 500;
+      font-family: var(--sans);
+      padding: 5px 11px;
+      border-radius: 7px;
+      border: 1px solid var(--dock-border);
+      white-space: nowrap;
+      pointer-events: none;
+      opacity: 0;
+      clip-path: inset(0 50% 0 50%);
+      transition: clip-path 0.22s cubic-bezier(.2,.8,.2,1), opacity 0.16s ease;
+      z-index: 9001;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+    }
+
+    .dock-item:hover .dock-tooltip {
+      opacity: 1;
+      clip-path: inset(0 0% 0 0%);
     }
   </style>
 </head>
@@ -2081,6 +2193,154 @@
         btn.style.background = 'var(--cobalt)';
       }, 2400);
     }
+
+    // ============================================
+    // Bencho Dark-Mode Magnifying Dock rAF Engine
+    // ============================================
+    (function initMagnifyingDock() {
+      const dock = document.getElementById('dockBar');
+      if (!dock) return;
+      const items = Array.from(dock.querySelectorAll('.dock-item'));
+      if (!items.length) return;
+
+      const DOCK_BASE = 48;
+      const DOCK_MAX = 72;
+      const DOCK_SIGMA = 60;
+      const DOCK_LERP = 0.15;
+
+      const currentSizes = items.map(() => DOCK_BASE);
+      const targetSizes = items.map(() => DOCK_BASE);
+      let isAnimating = false;
+
+      function getItemCenters() {
+        return items.map(item => {
+          const rect = item.getBoundingClientRect();
+          return rect.left + rect.width / 2;
+        });
+      }
+
+      function gaussian(dist, sigma) {
+        return Math.exp(-(dist * dist) / (2 * sigma * sigma));
+      }
+
+      function animate() {
+        let needsUpdate = false;
+        for (let i = 0; i < items.length; i++) {
+          const diff = targetSizes[i] - currentSizes[i];
+          if (Math.abs(diff) > 0.3) {
+            currentSizes[i] += diff * DOCK_LERP;
+            needsUpdate = true;
+          } else {
+            currentSizes[i] = targetSizes[i];
+          }
+          const sz = Math.round(currentSizes[i] * 10) / 10;
+          items[i].style.width = sz + 'px';
+          items[i].style.height = sz + 'px';
+        }
+        if (needsUpdate) {
+          isAnimating = true;
+          requestAnimationFrame(animate);
+        } else {
+          isAnimating = false;
+        }
+      }
+
+      function startAnim() {
+        if (!isAnimating) {
+          isAnimating = true;
+          requestAnimationFrame(animate);
+        }
+      }
+
+      dock.addEventListener('mousemove', (e) => {
+        const mouseX = e.clientX;
+        const centers = getItemCenters();
+        for (let i = 0; i < items.length; i++) {
+          const dist = Math.abs(mouseX - centers[i]);
+          targetSizes[i] = DOCK_BASE + (DOCK_MAX - DOCK_BASE) * gaussian(dist, DOCK_SIGMA);
+        }
+        startAnim();
+      });
+
+      dock.addEventListener('mouseleave', () => {
+        for (let i = 0; i < items.length; i++) {
+          targetSizes[i] = DOCK_BASE;
+        }
+        startAnim();
+      });
+
+      items.forEach(item => {
+        item.addEventListener('click', () => {
+          const action = item.getAttribute('data-action');
+          if (action === 'toggle-tree') {
+            window.location.href = 'http://localhost:3000';
+          } else {
+            const tip = item.querySelector('.dock-tooltip');
+            alert((tip ? tip.textContent : action) + ' - 在完整知识库应用中运行 (localhost:3000)');
+          }
+        });
+      });
+    })();
   </script>
+
+  <!-- Desktop Magnifying Dock -->
+  <div id="desktopDock">
+    <div class="dock-bar" id="dockBar">
+      <div class="dock-item" data-action="toggle-tree">
+        <div class="dock-icon-wrap">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/></svg>
+        </div>
+        <span class="dock-tooltip">文件目录</span>
+      </div>
+      <div class="dock-item" data-action="toggle-search">
+        <div class="dock-icon-wrap">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
+        </div>
+        <span class="dock-tooltip">搜索文档</span>
+      </div>
+      <div class="dock-item" data-action="new-doc">
+        <div class="dock-icon-wrap">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/></svg>
+        </div>
+        <span class="dock-tooltip">新建文档</span>
+      </div>
+      <div class="dock-item" data-action="upload-pdf">
+        <div class="dock-icon-wrap">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><text x="7" y="17" font-size="6" fill="currentColor" stroke="none" font-weight="bold">PDF</text></svg>
+        </div>
+        <span class="dock-tooltip">导入 PDF</span>
+      </div>
+      <div class="dock-item" data-action="upload-img">
+        <div class="dock-icon-wrap">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+        </div>
+        <span class="dock-tooltip">上传图片</span>
+      </div>
+      <div class="dock-item" data-action="open-qr">
+        <div class="dock-icon-wrap">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="3" height="3"/><line x1="21" y1="14" x2="21" y2="17"/><line x1="17" y1="21" x2="21" y2="21"/></svg>
+        </div>
+        <span class="dock-tooltip">扫码直连</span>
+      </div>
+      <div class="dock-item" data-action="install-app">
+        <div class="dock-icon-wrap">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="2"/><line x1="12" y1="10" x2="12" y2="16"/><polyline points="9 13 12 16 15 13"/></svg>
+        </div>
+        <span class="dock-tooltip">安装 APP</span>
+      </div>
+      <div class="dock-item" data-action="ai-bridge">
+        <div class="dock-icon-wrap">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="12" rx="2"/><circle cx="9" cy="10" r="1.2"/><circle cx="15" cy="10" r="1.2"/><path d="M9 14h6"/><line x1="8" y1="2" x2="8" y2="4"/><line x1="16" y1="2" x2="16" y2="4"/><path d="M6 16v3a1 1 0 001 1h10a1 1 0 001-1v-3"/></svg>
+        </div>
+        <span class="dock-tooltip">AI 桥</span>
+      </div>
+      <div class="dock-item" data-action="check-update">
+        <div class="dock-icon-wrap">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0114.85-3.36L23 10"/><path d="M20.49 15a9 9 0 01-14.85 3.36L1 14"/></svg>
+        </div>
+        <span class="dock-tooltip">检查更新</span>
+      </div>
+    </div>
+  </div>
 </body>
 </html>

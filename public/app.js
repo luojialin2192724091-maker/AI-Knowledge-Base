@@ -88,6 +88,10 @@ async function initStatus() {
     serverInfo = data;
     const badgeIp = document.getElementById('badgeIp');
     if (badgeIp) badgeIp.textContent = data.primaryIp || '云端已就绪';
+    const badgeIpTop = document.getElementById('badgeIpTop');
+    if (badgeIpTop) badgeIpTop.textContent = data.primaryIp || '局域网就绪';
+    const btnServerStatusTop = document.getElementById('btnServerStatusTop');
+    if (btnServerStatusTop) btnServerStatusTop.onclick = () => openModal('qrModal');
     const qrImg = document.getElementById('qrCodeImg');
     if (qrImg) qrImg.src = data.qrCodeDataUrl;
     const qrText = document.getElementById('qrUrlText');
@@ -163,10 +167,33 @@ function renderTreeNode(node, query = '') {
     itemEl.onclick = () => {
       loadFile(node.relPath);
       closeMobileSidebar();
+      const dockTreePanel = document.getElementById('dockTreePanel');
+      if (dockTreePanel) dockTreePanel.style.display = 'none';
+      const dockSearchPanel = document.getElementById('dockSearchPanel');
+      if (dockSearchPanel) dockSearchPanel.style.display = 'none';
     };
 
     return itemEl;
   }
+}
+
+function renderAllTrees(query = '') {
+  const containers = [
+    document.getElementById('fileTreeContainer'),
+    document.getElementById('dockTreeBody')
+  ].filter(Boolean);
+
+  containers.forEach(container => {
+    container.innerHTML = '';
+    if (treeData && treeData.length > 0) {
+      for (const item of treeData) {
+        const el = renderTreeNode(item, query);
+        if (el) container.appendChild(el);
+      }
+    } else {
+      container.innerHTML = '<div style="padding:20px;text-align:center;color:var(--text-dim);font-size:13px;">暂无文件</div>';
+    }
+  });
 }
 
 async function loadTree(query = '') {
@@ -175,13 +202,7 @@ async function loadTree(query = '') {
   if (cachedTreeStr && (!treeData || treeData.length === 0)) {
     try {
       treeData = JSON.parse(cachedTreeStr);
-      if (fileTreeContainer) {
-        fileTreeContainer.innerHTML = '';
-        for (const item of treeData) {
-          const el = renderTreeNode(item, query);
-          if (el) fileTreeContainer.appendChild(el);
-        }
-      }
+      renderAllTrees(query);
       if (typeof refreshShelfWithTree === 'function') {
         refreshShelfWithTree();
       }
@@ -196,13 +217,7 @@ async function loadTree(query = '') {
     if (data.success) {
       treeData = data.tree;
       localStorage.setItem('ai_kb_cached_tree', JSON.stringify(treeData));
-      if (fileTreeContainer) {
-        fileTreeContainer.innerHTML = '';
-        for (const item of treeData) {
-          const el = renderTreeNode(item, query);
-          if (el) fileTreeContainer.appendChild(el);
-        }
-      }
+      renderAllTrees(query);
       if (typeof refreshShelfWithTree === 'function') {
         refreshShelfWithTree();
       }
@@ -2438,3 +2453,295 @@ function initShelfEngine() {
   activateShelfLoop();
 }
 
+
+
+// ============================================
+// DESKTOP MAGNIFYING DOCK
+// ============================================
+(function initDesktopDock() {
+  const dock = document.getElementById('dockBar');
+  if (!dock) return;
+
+  const items = Array.from(dock.querySelectorAll('.dock-item'));
+  if (!items.length) return;
+
+  // Magnification parameters
+  const DOCK_BASE = 48;
+  const DOCK_MAX = 72;
+  const DOCK_SIGMA = 60;
+  const DOCK_LERP = 0.15;
+
+  // Current animated sizes
+  const currentSizes = items.map(() => DOCK_BASE);
+  const targetSizes = items.map(() => DOCK_BASE);
+  let dockAnimating = false;
+  let mouseInDock = false;
+
+  // Get horizontal center of each item
+  function getItemCenters() {
+    return items.map(item => {
+      const rect = item.getBoundingClientRect();
+      return rect.left + rect.width / 2;
+    });
+  }
+
+  // Gaussian falloff
+  function gaussian(dist, sigma) {
+    return Math.exp(-(dist * dist) / (2 * sigma * sigma));
+  }
+
+  // Animation loop
+  function animateDock() {
+    let needsUpdate = false;
+    for (let i = 0; i < items.length; i++) {
+      const diff = targetSizes[i] - currentSizes[i];
+      if (Math.abs(diff) > 0.3) {
+        currentSizes[i] += diff * DOCK_LERP;
+        needsUpdate = true;
+      } else {
+        currentSizes[i] = targetSizes[i];
+      }
+      const sz = Math.round(currentSizes[i] * 10) / 10;
+      items[i].style.width = sz + 'px';
+      items[i].style.height = sz + 'px';
+    }
+    if (needsUpdate) {
+      dockAnimating = true;
+      requestAnimationFrame(animateDock);
+    } else {
+      dockAnimating = false;
+    }
+  }
+
+  function startAnim() {
+    if (!dockAnimating) {
+      dockAnimating = true;
+      requestAnimationFrame(animateDock);
+    }
+  }
+
+  // Mouse move handler
+  dock.addEventListener('mousemove', (e) => {
+    mouseInDock = true;
+    const mouseX = e.clientX;
+    const centers = getItemCenters();
+    for (let i = 0; i < items.length; i++) {
+      const dist = Math.abs(mouseX - centers[i]);
+      const scale = DOCK_BASE + (DOCK_MAX - DOCK_BASE) * gaussian(dist, DOCK_SIGMA);
+      targetSizes[i] = scale;
+    }
+    startAnim();
+  });
+
+  // Mouse leave handler
+  dock.addEventListener('mouseleave', () => {
+    mouseInDock = false;
+    for (let i = 0; i < items.length; i++) {
+      targetSizes[i] = DOCK_BASE;
+    }
+    startAnim();
+  });
+
+  // ---- Click handlers ----
+  const dockActions = {
+    'toggle-tree': () => {
+      toggleDockPanel('dockTreePanel');
+      closeDockPanel('dockSearchPanel');
+    },
+    'toggle-search': () => {
+      toggleDockPanel('dockSearchPanel');
+      closeDockPanel('dockTreePanel');
+      setTimeout(() => {
+        const inp = document.getElementById('dockSearchInput');
+        if (inp) inp.focus();
+      }, 100);
+    },
+    'new-doc': () => {
+      if (typeof openModal === 'function') openModal('newDocModal');
+    },
+    'upload-pdf': () => {
+      if (typeof openModal === 'function') openModal('uploadPdfModal');
+    },
+    'upload-img': () => {
+      if (typeof openModal === 'function') openModal('uploadImgModal');
+    },
+    'open-qr': () => {
+      if (typeof openModal === 'function') openModal('qrModal');
+    },
+    'install-app': () => {
+      if (typeof openModal === 'function') openModal('installGuideModal');
+      else {
+        const btn = document.getElementById('btnInstallAppPrompt');
+        if (btn) btn.click();
+      }
+    },
+    'ai-bridge': () => {
+      if (typeof openAiBridgeModal === 'function') openAiBridgeModal();
+      else if (typeof openModal === 'function') openModal('aiBridgeModal');
+    },
+    'check-update': () => {
+      if (typeof checkForUpdates === 'function') checkForUpdates(true);
+    }
+  };
+
+  items.forEach(item => {
+    item.addEventListener('click', () => {
+      const action = item.getAttribute('data-action');
+      if (action && dockActions[action]) {
+        dockActions[action]();
+      }
+    });
+  });
+
+  // ---- Panel toggle logic & active dots ----
+  function updateDockActiveStates() {
+    const treePanel = document.getElementById('dockTreePanel');
+    const searchPanel = document.getElementById('dockSearchPanel');
+    const isTreeOpen = treePanel && treePanel.style.display !== 'none' && treePanel.style.display !== '';
+    const isSearchOpen = searchPanel && searchPanel.style.display !== 'none' && searchPanel.style.display !== '';
+
+    items.forEach(item => {
+      const act = item.getAttribute('data-action');
+      if (act === 'toggle-tree') {
+        item.classList.toggle('active', !!isTreeOpen);
+      } else if (act === 'toggle-search') {
+        item.classList.toggle('active', !!isSearchOpen);
+      }
+    });
+  }
+
+  function toggleDockPanel(panelId) {
+    const panel = document.getElementById(panelId);
+    if (!panel) return;
+    const isHidden = panel.style.display === 'none' || !panel.style.display;
+    if (isHidden) {
+      panel.style.display = 'flex';
+      panel.style.animation = 'none';
+      void panel.offsetHeight; // force reflow
+      panel.style.animation = '';
+      if (panelId === 'dockTreePanel') {
+        renderAllTrees(dockTreeSearch ? dockTreeSearch.value.trim() : '');
+      } else if (panelId === 'dockSearchPanel') {
+        const inp = document.getElementById('dockSearchInput');
+        renderSearchResults(inp ? inp.value.trim() : '');
+      }
+    } else {
+      panel.style.display = 'none';
+    }
+    updateDockActiveStates();
+  }
+
+  function closeDockPanel(panelId) {
+    const panel = document.getElementById(panelId);
+    if (panel) panel.style.display = 'none';
+    updateDockActiveStates();
+  }
+
+  // Close buttons
+  document.querySelectorAll('[data-close-panel]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      closeDockPanel(btn.getAttribute('data-close-panel'));
+    });
+  });
+
+  // ---- Dock tree search filter ----
+  const dockTreeSearch = document.getElementById('dockTreeSearch');
+  if (dockTreeSearch) {
+    dockTreeSearch.addEventListener('input', () => {
+      renderAllTrees(dockTreeSearch.value.trim());
+    });
+  }
+
+  // ---- Dock search panel with direct result list ----
+  function getAllFilesFromTree(nodes, list = []) {
+    if (!nodes || !Array.isArray(nodes)) return list;
+    for (const n of nodes) {
+      if (n.type === 'directory' && n.children) {
+        getAllFilesFromTree(n.children, list);
+      } else if (n.type === 'file' || n.relPath) {
+        list.push(n);
+      }
+    }
+    return list;
+  }
+
+  function renderSearchResults(query) {
+    const container = document.getElementById('dockSearchResults');
+    if (!container) return;
+    if (!query) {
+      container.innerHTML = '<div style="padding:24px 16px;text-align:center;color:var(--text-dim);font-size:13px;">🔍 输入关键词实时搜索知识库全部文档...</div>';
+      return;
+    }
+    const allFiles = getAllFilesFromTree(treeData);
+    const qLower = query.toLowerCase();
+    const matched = allFiles.filter(f => 
+      f.name.toLowerCase().includes(qLower) || 
+      (f.relPath && f.relPath.toLowerCase().includes(qLower))
+    );
+    if (matched.length === 0) {
+      container.innerHTML = `<div style="padding:24px 16px;text-align:center;color:var(--text-dim);font-size:13px;">未找到匹配 "${query}" 的文档</div>`;
+      return;
+    }
+    container.innerHTML = '';
+    matched.forEach(file => {
+      const item = document.createElement('div');
+      item.className = 'dock-search-result-item';
+      let icon = '📄';
+      if (file.ext === '.pdf') icon = '📕';
+      else if (['.png', '.jpg', '.jpeg', '.svg'].includes(file.ext)) icon = '🖼️';
+      else if (['.py', '.js', '.sh'].includes(file.ext)) icon = '💻';
+
+      // Highlight match in filename
+      const idx = file.name.toLowerCase().indexOf(qLower);
+      let nameHtml = file.name;
+      if (idx >= 0) {
+        const before = file.name.substring(0, idx);
+        const match = file.name.substring(idx, idx + query.length);
+        const after = file.name.substring(idx + query.length);
+        nameHtml = `${before}<span style="color:#60a5fa;text-decoration:underline;">${match}</span>${after}`;
+      }
+
+      item.innerHTML = `
+        <div style="display:flex;align-items:center;gap:10px;overflow:hidden;width:100%;">
+          <span style="font-size:16px;flex-shrink:0;">${icon}</span>
+          <div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;">
+            <div style="font-weight:600;color:#fff;font-size:13px;">${nameHtml}</div>
+            <div style="font-size:11px;color:rgba(255,255,255,0.45);overflow:hidden;text-overflow:ellipsis;">${file.relPath}</div>
+          </div>
+          <span style="font-size:10px;color:rgba(255,255,255,0.4);text-transform:uppercase;padding:2px 6px;background:rgba(255,255,255,0.06);border-radius:4px;">${file.ext.replace('.', '')}</span>
+        </div>
+      `;
+      item.onclick = () => {
+        loadFile(file.relPath);
+        closeDockPanel('dockSearchPanel');
+      };
+      container.appendChild(item);
+    });
+  }
+
+  const dockSearchInput = document.getElementById('dockSearchInput');
+  if (dockSearchInput) {
+    dockSearchInput.addEventListener('input', () => {
+      renderSearchResults(dockSearchInput.value.trim());
+    });
+  }
+
+  // ---- Close panels when clicking outside ----
+  document.addEventListener('click', (e) => {
+    const treePanel = document.getElementById('dockTreePanel');
+    const searchPanel = document.getElementById('dockSearchPanel');
+    const dockEl = document.getElementById('desktopDock');
+    if (!dockEl) return;
+
+    const clickedInDock = dockEl.contains(e.target);
+    const clickedInTree = treePanel && treePanel.contains(e.target);
+    const clickedInSearch = searchPanel && searchPanel.contains(e.target);
+
+    if (!clickedInDock && !clickedInTree && !clickedInSearch) {
+      if (treePanel) treePanel.style.display = 'none';
+      if (searchPanel) searchPanel.style.display = 'none';
+      updateDockActiveStates();
+    }
+  });
+
+})();
