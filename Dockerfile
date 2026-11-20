@@ -11,6 +11,7 @@ RUN npm install --omit=dev
 COPY server/ ./server/
 COPY public/ ./public/
 COPY knowledge_base/ ./knowledge_base/
+COPY AI_Knowledge_App.apk* ./
 
 # Expose server port
 EXPOSE 3000
