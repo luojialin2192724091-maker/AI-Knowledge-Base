@@ -115,15 +115,22 @@
         </div>
       </div>
 
-      <!-- Document Subbar (Recent tabs & stats) -->
+      <!-- Document Subbar (Recent tabs & stats & view mode switcher) -->
       <div class="doc-subbar" style="display: none;">
         <div class="recent-tabs-container" id="recentTabsContainer">
           <!-- Populated by JS -->
         </div>
-        <div class="doc-meta-stats" id="docMetaStats">
-          <span id="statWordCount">📊 0 字</span>
-          <span class="meta-sep">·</span>
-          <span id="statReadTime">⏱️ 1 分钟</span>
+        <div class="doc-subbar-right">
+          <div class="view-mode-toggle-group">
+            <button class="view-btn" data-mode="edit" title="源码编辑模式">仅编辑</button>
+            <button class="view-btn active" data-mode="split" title="左右双栏对照模式">双栏对照</button>
+            <button class="view-btn" data-mode="preview" title="纯净渲染预览模式">仅预览</button>
+          </div>
+          <div class="doc-meta-stats" id="docMetaStats">
+            <span id="statWordCount">📊 0 字</span>
+            <span class="meta-sep">·</span>
+            <span id="statReadTime">⏱️ 1 分钟</span>
+          </div>
         </div>
       </div>
 

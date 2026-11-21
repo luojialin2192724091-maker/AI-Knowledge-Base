@@ -773,7 +773,7 @@ function updateDocStats(text) {
   statReadTime.textContent = `⏱️ 约 ${minutes} 分钟`;
 }
 
-// 4.2 Code Block Copy Buttons
+// 4.2 Code Block Copy Buttons (Mac OS Traffic Light Style)
 function enhanceCodeBlocks() {
   if (!previewContent) return;
   const preElements = previewContent.querySelectorAll('pre');
@@ -795,8 +795,21 @@ function enhanceCodeBlocks() {
     const headerBar = document.createElement('div');
     headerBar.className = 'code-header-bar';
     headerBar.innerHTML = `
-      <span class="code-lang-label">${lang}</span>
-      <button class="code-copy-btn">📋 复制</button>
+      <div class="code-header-left">
+        <div class="code-dots">
+          <span class="code-dot red" title="关闭"></span>
+          <span class="code-dot yellow" title="最小化"></span>
+          <span class="code-dot green" title="最大化"></span>
+        </div>
+        <span class="code-lang-label">${lang}</span>
+      </div>
+      <button class="code-copy-btn" title="复制代码至剪贴板">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+        </svg>
+        <span>复制</span>
+      </button>
     `;
 
     const copyBtn = headerBar.querySelector('.code-copy-btn');
@@ -804,11 +817,22 @@ function enhanceCodeBlocks() {
       e.stopPropagation();
       try {
         await navigator.clipboard.writeText(codeEl.innerText || codeEl.textContent);
-        copyBtn.textContent = '✅ 已复制';
+        copyBtn.innerHTML = `
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#34D399" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="20 6 9 17 4 12"></polyline>
+          </svg>
+          <span style="color:#34D399;">已复制</span>
+        `;
         copyBtn.classList.add('copied');
         showToast('代码已复制到剪贴板');
         setTimeout(() => {
-          copyBtn.textContent = '📋 复制';
+          copyBtn.innerHTML = `
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+            </svg>
+            <span>复制</span>
+          `;
           copyBtn.classList.remove('copied');
         }, 2000);
       } catch (err) {
@@ -1135,6 +1159,7 @@ function setViewMode(mode) {
 
 // 7. Mobile Navigation
 function setMobileView(view) {
+  if (window.innerWidth > 768) return;
   document.querySelectorAll('.mobile-nav-item').forEach(item => item.classList.remove('active'));
   if (editorPane) editorPane.classList.remove('mobile-active');
   if (previewPane) previewPane.classList.remove('mobile-hidden');
@@ -2805,7 +2830,7 @@ function openDetailSheet(docIndex) {
   const btnOpen = document.getElementById('btnOpenInEditor');
   if (btnOpen) {
     btnOpen.onclick = () => {
-      closeDetailSheet();
+      closeDetailSheet(true);
       if (doc.path) {
         loadFile(doc.path);
         setViewMode(window.innerWidth <= 820 ? 'preview' : 'split');
@@ -2816,7 +2841,7 @@ function openDetailSheet(docIndex) {
   const btnAi = document.getElementById('btnTriggerAiFromSheet');
   if (btnAi) {
     btnAi.onclick = () => {
-      closeDetailSheet();
+      closeDetailSheet(true);
       if (doc.path) {
         loadFile(doc.path).then(() => {
           openAiBridgeModal();
@@ -2824,20 +2849,44 @@ function openDetailSheet(docIndex) {
       }
     };
   }
+
+  const btnDeleteFromSheet = document.getElementById('btnDeleteFromSheet');
+  if (btnDeleteFromSheet) {
+    btnDeleteFromSheet.onclick = async () => {
+      if (confirm(`确定要彻底删除该文档 (${doc.path}) 吗？此操作不可恢复。`)) {
+        closeDetailSheet(true);
+        await deleteDoc(doc.path);
+      }
+    };
+  }
 }
 
-function closeDetailSheet() {
+function closeDetailSheet(instant = false) {
   if (!isDetailSheetOpen) return;
   playTapeClick();
   const sheet = document.getElementById('detailSheet');
+  if (!sheet) {
+    isDetailSheetOpen = false;
+    return;
+  }
+  if (instant) {
+    sheet.style.display = 'none';
+    isDetailSheetOpen = false;
+    return;
+  }
   const tape = shelfTapeElements[shelfCurrentIndex];
-  if (!sheet || !tape) {
-    if (sheet) sheet.style.display = 'none';
+  if (!tape) {
+    sheet.style.display = 'none';
     isDetailSheetOpen = false;
     return;
   }
 
   const frontEl = tape.querySelector('.vhs-front');
+  if (!frontEl) {
+    sheet.style.display = 'none';
+    isDetailSheetOpen = false;
+    return;
+  }
   const rect = frontEl.getBoundingClientRect();
   const startClip = `polygon(0px 0px, 100vw 0px, 100vw 100vh, 0px 100vh)`;
   const endClip = `polygon(${rect.left}px ${rect.top}px, ${rect.right}px ${rect.top}px, ${rect.right}px ${rect.bottom}px, ${rect.left}px ${rect.bottom}px)`;
@@ -2846,7 +2895,7 @@ function closeDetailSheet() {
     { clipPath: startClip },
     { clipPath: endClip }
   ], {
-    duration: 500,
+    duration: 350,
     easing: 'cubic-bezier(.2, .8, .2, 1)',
     fill: 'forwards'
   });
@@ -2951,11 +3000,82 @@ function initShelfEngine() {
     }, { passive: false });
   }
 
-  // Keyboard navigation
+  // Global Keyboard shortcuts & Navigation
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && isDetailSheetOpen) {
-      closeDetailSheet();
-    } else if (currentViewMode === 'shelf' && !isDetailSheetOpen) {
+    // 1. Instant Global Search: Ctrl+K / Cmd+K
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      const searchPanel = document.getElementById('dockSearchPanel');
+      const searchInput = document.getElementById('dockSearchInput');
+      const smartDock = document.getElementById('smartDockWrapper');
+      if (searchPanel) {
+        const isShown = searchPanel.style.display !== 'none' && searchPanel.style.display !== '';
+        if (isShown) {
+          searchPanel.style.display = 'none';
+        } else {
+          searchPanel.style.display = 'flex';
+          searchPanel.style.animation = 'none';
+          void searchPanel.offsetHeight;
+          searchPanel.style.animation = '';
+          if (smartDock && smartDock.classList.contains('dock-mode-left')) {
+            smartDock.classList.add('dock-revealed', 'panel-open');
+          }
+          if (searchInput) {
+            setTimeout(() => {
+              searchInput.focus();
+              searchInput.select();
+            }, 60);
+          }
+        }
+      }
+      return;
+    }
+
+    // 2. Global Save: Ctrl+S / Cmd+S
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      if (typeof saveCurrentFile === 'function') {
+        saveCurrentFile();
+      } else if (typeof saveFile === 'function') {
+        saveFile();
+      }
+      return;
+    }
+
+    // 3. Escape: Close modals, detail sheet, or dock panels
+    if (e.key === 'Escape') {
+      if (isDetailSheetOpen) {
+        closeDetailSheet();
+        return;
+      }
+      const openModalEl = document.querySelector('.modal-overlay.open');
+      if (openModalEl) {
+        if (typeof closeModal === 'function') {
+          closeModal(openModalEl.id);
+        } else {
+          openModalEl.classList.remove('open');
+        }
+        return;
+      }
+      const searchPanel = document.getElementById('dockSearchPanel');
+      if (searchPanel && searchPanel.style.display !== 'none') {
+        searchPanel.style.display = 'none';
+        return;
+      }
+      const treePanel = document.getElementById('dockTreePanel');
+      if (treePanel && treePanel.style.display !== 'none') {
+        treePanel.style.display = 'none';
+        return;
+      }
+      const tocDrawer = document.getElementById('tocDrawer');
+      if (tocDrawer && tocDrawer.classList.contains('open')) {
+        tocDrawer.classList.remove('open');
+        return;
+      }
+    }
+
+    // 4. 3D Shelf Arrow & Enter navigation
+    if (currentViewMode === 'shelf' && !isDetailSheetOpen) {
       if (e.key === 'ArrowLeft') {
         goToShelfIndex(Math.round(shelfTargetPos) - 1);
       } else if (e.key === 'ArrowRight') {
@@ -3069,9 +3189,15 @@ function initShelfEngine() {
 
   // Left Edge Auto-Hide Triggers & Mouse Tracking
   const edgeTrigger = document.getElementById('dockEdgeTrigger');
+  let dockHideTimeout = null;
+
   if (edgeTrigger) {
     edgeTrigger.addEventListener('mouseenter', () => {
       if (smartDock && smartDock.classList.contains('dock-mode-left')) {
+        if (dockHideTimeout) {
+          clearTimeout(dockHideTimeout);
+          dockHideTimeout = null;
+        }
         smartDock.classList.add('dock-revealed');
       }
     });
@@ -3079,25 +3205,50 @@ function initShelfEngine() {
 
   window.addEventListener('mousemove', (e) => {
     if (!smartDock || !smartDock.classList.contains('dock-mode-left')) return;
-    if (e.clientX <= 26) {
+    if (e.clientX <= 36) {
+      if (dockHideTimeout) {
+        clearTimeout(dockHideTimeout);
+        dockHideTimeout = null;
+      }
       smartDock.classList.add('dock-revealed');
-    } else if (e.clientX > 130) {
+    } else if (e.clientX > 140) {
       const treePanel = document.getElementById('dockTreePanel');
       const searchPanel = document.getElementById('dockSearchPanel');
       const isPanelOpen = (treePanel && treePanel.style.display !== 'none') || (searchPanel && searchPanel.style.display !== 'none');
       if (!isPanelOpen && !smartDock.contains(e.target)) {
-        smartDock.classList.remove('dock-revealed');
+        if (!dockHideTimeout) {
+          dockHideTimeout = setTimeout(() => {
+            smartDock.classList.remove('dock-revealed');
+            dockHideTimeout = null;
+          }, 260);
+        }
+      }
+    } else {
+      if (dockHideTimeout) {
+        clearTimeout(dockHideTimeout);
+        dockHideTimeout = null;
       }
     }
   });
 
   if (smartDock) {
+    smartDock.addEventListener('mouseenter', () => {
+      if (dockHideTimeout) {
+        clearTimeout(dockHideTimeout);
+        dockHideTimeout = null;
+      }
+    });
     smartDock.addEventListener('mouseleave', () => {
       const treePanel = document.getElementById('dockTreePanel');
       const searchPanel = document.getElementById('dockSearchPanel');
       const isPanelOpen = (treePanel && treePanel.style.display !== 'none') || (searchPanel && searchPanel.style.display !== 'none');
       if (!isPanelOpen) {
-        smartDock.classList.remove('dock-revealed');
+        if (!dockHideTimeout) {
+          dockHideTimeout = setTimeout(() => {
+            smartDock.classList.remove('dock-revealed');
+            dockHideTimeout = null;
+          }, 260);
+        }
       }
     });
   }
@@ -3132,8 +3283,8 @@ function initShelfEngine() {
       if (typeof openModal === 'function') openModal('newDocModal');
     },
     'save-file': () => {
-      if (typeof saveCurrentFile === 'function') {
-        saveCurrentFile();
+      if (typeof saveFile === 'function') {
+        saveFile();
       }
     },
     'toggle-toc': () => {
