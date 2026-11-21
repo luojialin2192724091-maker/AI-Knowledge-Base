@@ -1907,6 +1907,13 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
   will-change: transform;
+  cursor: pointer;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.caption-title:hover {
+  opacity: 0.85;
+  transform: scale(1.02);
 }
 
 .caption-subtitle {
@@ -1923,6 +1930,39 @@ body {
   -webkit-box-orient: vertical;
   line-height: 1.5;
   will-change: transform;
+  cursor: pointer;
+}
+
+.caption-subtitle:hover {
+  color: var(--primary);
+}
+
+.shelf-enter-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 24px;
+  background: var(--cobalt);
+  color: #FFFFFF !important;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 22px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 4px 16px rgba(31, 63, 176, 0.35);
+  transition: all 0.2s cubic-bezier(.2, .8, .2, 1);
+  outline: none;
+}
+
+.shelf-enter-pill:hover {
+  transform: translateY(-2px) scale(1.04);
+  box-shadow: 0 8px 24px rgba(31, 63, 176, 0.5);
+  background: #254bd0;
+}
+
+.shelf-enter-pill:active {
+  transform: translateY(0) scale(0.98);
 }
 
 .caption-rule {

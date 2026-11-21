@@ -3078,7 +3078,7 @@ if ('serviceWorker' in navigator) {
   });
 }
 
-window.addEventListener('DOMContentLoaded', async () => {
+async function initMainApp() {
   initTheme();
   setupEditor();
   setupModals();
@@ -3092,18 +3092,35 @@ window.addEventListener('DOMContentLoaded', async () => {
 
   // 1. Initialize Storage Engine FIRST so that native providers and paths are ready
   window.StorageDriver = StorageDriver;
-  await StorageDriver.init();
+  try {
+    await StorageDriver.init();
+  } catch (e) {
+    console.warn('StorageDriver init warning:', e);
+  }
 
   // 2. Initialize 3D Shelf Engine with ready storage driver
-  await initShelfEngine();
+  try {
+    await initShelfEngine();
+  } catch (e) {
+    console.warn('initShelfEngine warning:', e);
+  }
 
   const btnToggleTocEl = document.getElementById('btnToggleToc');
   if (btnToggleTocEl) btnToggleTocEl.onclick = toggleToc;
   const btnCloseTocEl = document.getElementById('btnCloseToc');
   if (btnCloseTocEl) btnCloseTocEl.onclick = closeToc;
 
-  await initStatus();
-  await loadTree();
+  try {
+    await initStatus();
+  } catch (e) {
+    console.warn('initStatus warning:', e);
+  }
+
+  try {
+    await loadTree();
+  } catch (e) {
+    console.warn('loadTree warning:', e);
+  }
 
   // Check URL query parameters for direct file navigation (Fixes white screen & supports direct links)
   const urlParams = new URLSearchParams(window.location.search);
@@ -3130,7 +3147,14 @@ window.addEventListener('DOMContentLoaded', async () => {
   setTimeout(() => {
     checkForUpdates(false);
   }, 2500);
-});
+}
+
+// Safe bootstrap: if document already loaded, run immediately!
+if (document.readyState === 'loading') {
+  window.addEventListener('DOMContentLoaded', initMainApp);
+} else {
+  initMainApp();
+}
 
 
 
@@ -3138,8 +3162,132 @@ window.addEventListener('DOMContentLoaded', async () => {
 // LEON VASARI CURVED VHS ARCHIVE & 3D SHELF ENGINE FOR KNOWLEDGE BASE
 // =========================================================================
 
+// Phase 08: Default 3D Shelf Documents for immediate zero-latency visual rendering
+const DEFAULT_SHELF_DOCS = [
+  {
+    id: 0,
+    path: 'INDEX.md',
+    year: 2026,
+    title: 'INDEX',
+    jpTitle: '知識',
+    romaji: 'archive root index',
+    category: 'ROOT',
+    ext: '.md',
+    size: '2.1 KB',
+    palette: ["#1F3FB0", "#E67E22", "#FDFEFE"],
+    accent: "#E67E22",
+    synopsis: '知识库全局总索引文档。支持双栏实时编辑、全文毫秒级检索、离线存储与 AI 对话。',
+    note: '档案编号 KB-2026-001。已通过安全哈希校验与本地离线缓存支持。'
+  },
+  {
+    id: 1,
+    path: 'AGENTS.md',
+    year: 2026,
+    title: 'AGENTS',
+    jpTitle: '智能',
+    romaji: 'ai agent prompt spec',
+    category: 'PROMPTS',
+    ext: '.md',
+    size: '3.2 KB',
+    palette: ["#781D1D", "#F39C12", "#F5EEF8"],
+    accent: "#F39C12",
+    synopsis: 'AI 协同智能体指令规范与角色定义。针对不同场景预设高精度系统 Prompt。',
+    note: '档案编号 KB-2026-002。已通过安全哈希校验与本地离线缓存支持。'
+  },
+  {
+    id: 2,
+    path: '01_Notes_and_Docs/QUICKSTART.md',
+    year: 2026,
+    title: 'QUICKSTART',
+    jpTitle: '規範',
+    romaji: 'quick start guide',
+    category: 'GUIDE',
+    ext: '.md',
+    size: '1.8 KB',
+    palette: ["#14432A", "#2ECC71", "#E8F8F5"],
+    accent: "#2ECC71",
+    synopsis: '从零到一极速上手指南。涵盖本地快捷键、多端同步与双 Token 鉴权流程。',
+    note: '档案编号 KB-2026-003。已通过安全哈希校验与本地离线缓存支持。'
+  },
+  {
+    id: 3,
+    path: '02_Code_and_Snippets/ARCHITECTURE.md',
+    year: 2026,
+    title: 'ARCHITECTURE',
+    jpTitle: '基盤',
+    romaji: 'system architecture',
+    category: 'DESIGN',
+    ext: '.md',
+    size: '4.5 KB',
+    palette: ["#1B2631", "#16A085", "#EAECEE"],
+    accent: "#16A085",
+    synopsis: '分层整洁系统架构设计白皮书。展示前端 UI、业务中间件与数据驱动关系。',
+    note: '档案编号 KB-2026-004。已通过安全哈希校验与本地离线缓存支持。'
+  },
+  {
+    id: 4,
+    path: '01_Notes_and_Docs/SECURITY.md',
+    year: 2026,
+    title: 'SECURITY',
+    jpTitle: '防衛',
+    romaji: 'jwt auth guard',
+    category: 'SECURITY',
+    ext: '.md',
+    size: '2.9 KB',
+    palette: ["#3B2144", "#E74C3C", "#FADBD8"],
+    accent: "#E74C3C",
+    synopsis: '高安全防护机制与端到端访问控制。双令牌自动无感续期与防越权隔离。',
+    note: '档案编号 KB-2026-005。已通过安全哈希校验与本地离线缓存支持。'
+  },
+  {
+    id: 5,
+    path: '02_Code_and_Snippets/API_SPEC.md',
+    year: 2026,
+    title: 'API SPEC',
+    jpTitle: '論理',
+    romaji: 'restful api spec',
+    category: 'API',
+    ext: '.md',
+    size: '5.1 KB',
+    palette: ["#4C110B", "#B03A2E", "#F9EBEA"],
+    accent: "#B03A2E",
+    synopsis: '前后端契约规范与 SSE 流式响应协议。包含完整的接口出入参定义。',
+    note: '档案编号 KB-2026-006。已通过安全哈希校验与本地离线缓存支持。'
+  },
+  {
+    id: 6,
+    path: '01_Notes_and_Docs/DEPLOYMENT.md',
+    year: 2026,
+    title: 'DEPLOYMENT',
+    jpTitle: '展開',
+    romaji: 'docker render deploy',
+    category: 'CLOUD',
+    ext: '.md',
+    size: '3.6 KB',
+    palette: ["#5D4037", "#C59B27", "#F7F9F9"],
+    accent: "#C59B27",
+    synopsis: '多阶段 Docker 构建打包与 Render 云端生产环境部署指南。',
+    note: '档案编号 KB-2026-007。已通过安全哈希校验与本地离线缓存支持。'
+  },
+  {
+    id: 7,
+    path: '03_Design_and_Mockups/DESIGN_SYSTEM.md',
+    year: 2026,
+    title: 'DESIGN SYSTEM',
+    jpTitle: '美学',
+    romaji: 'leon vasari style',
+    category: 'UI',
+    ext: '.md',
+    size: '3.4 KB',
+    palette: ["#1A365D", "#3182CE", "#EBF8FF"],
+    accent: "#3182CE",
+    synopsis: 'Leon Vasari 3D 弧形陈列架美学系统与悬浮控制坞响应式排版指南。',
+    note: '档案编号 KB-2026-008。已通过安全哈希校验与本地离线缓存支持。'
+  }
+];
+
 // Phase 08: Unified 3D Shelf Documents State (asynchronously populated via KnowledgeApi)
-let shelfDocs = [];
+let shelfDocs = [...DEFAULT_SHELF_DOCS];
 
 let shelfTargetPos = 0;
 let shelfCurrentPos = 0;
@@ -3761,9 +3909,76 @@ async function initShelfEngine() {
     closeBtn.onclick = closeDetailSheet;
   }
 
+  // 1. Enter Workspace from Shelf Pill Button
+  const btnEnterPill = document.getElementById('btnEnterWorkspacePill');
+  if (btnEnterPill) {
+    btnEnterPill.onclick = () => {
+      const activeDoc = (shelfDocs && shelfDocs[shelfCurrentIndex]) || { path: 'INDEX.md' };
+      const target = activeDoc.path || 'INDEX.md';
+      loadFile(target);
+      setViewMode(window.innerWidth <= 820 ? 'preview' : 'split');
+    };
+  }
+
+  // 2. Click on Title or Subtitle in Shelf
+  const capTitle = document.getElementById('shelfCapTitle');
+  if (capTitle) {
+    capTitle.style.cursor = 'pointer';
+    capTitle.title = '点击直接进入双栏工作台阅读与编辑';
+    capTitle.onclick = () => {
+      const activeDoc = (shelfDocs && shelfDocs[shelfCurrentIndex]) || { path: 'INDEX.md' };
+      const target = activeDoc.path || 'INDEX.md';
+      loadFile(target);
+      setViewMode(window.innerWidth <= 820 ? 'preview' : 'split');
+    };
+  }
+
+  const capSub = document.getElementById('shelfCapSubtitle');
+  if (capSub) {
+    capSub.style.cursor = 'pointer';
+    capSub.title = '点击直接进入双栏工作台';
+    capSub.onclick = () => {
+      const activeDoc = (shelfDocs && shelfDocs[shelfCurrentIndex]) || { path: 'INDEX.md' };
+      const target = activeDoc.path || 'INDEX.md';
+      loadFile(target);
+      setViewMode(window.innerWidth <= 820 ? 'preview' : 'split');
+    };
+  }
+
+  // 3. Click on Topbar Breadcrumb
+  const breadcrumb = document.getElementById('breadcrumbArea');
+  if (breadcrumb) {
+    breadcrumb.style.cursor = 'pointer';
+    breadcrumb.title = '点击展开工作台或切换文档';
+    breadcrumb.onclick = () => {
+      loadFile(currentPath || 'INDEX.md');
+      setViewMode(window.innerWidth <= 820 ? 'preview' : 'split');
+    };
+  }
+
+  // 4. Click on Timeline Ruler
+  const ruler = document.getElementById('shelfTimelineRuler');
+  if (ruler) {
+    ruler.style.cursor = 'pointer';
+    ruler.onclick = (e) => {
+      const rect = ruler.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      const count = (shelfDocs && shelfDocs.length) || 1;
+      const targetIdx = Math.round(ratio * (count - 1));
+      goToShelfIndex(targetIdx);
+    };
+  }
+
   // Mouse & Touch Drag Controls
   const viewport = document.getElementById('shelfViewport');
   if (viewport) {
+    viewport.addEventListener('dblclick', () => {
+      const activeDoc = (shelfDocs && shelfDocs[shelfCurrentIndex]) || { path: 'INDEX.md' };
+      const target = activeDoc.path || 'INDEX.md';
+      loadFile(target);
+      setViewMode(window.innerWidth <= 820 ? 'preview' : 'split');
+    });
+
     viewport.addEventListener('mousedown', (e) => {
       if (isDetailSheetOpen) return;
       isShelfDragging = true;
