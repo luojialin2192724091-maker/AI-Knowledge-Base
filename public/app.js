@@ -204,7 +204,19 @@ function updateStorageStatusUI() {
   const btnPick = document.getElementById('btnPickFsaDirectory');
   const btnDisconnect = document.getElementById('btnDisconnectFsa');
 
-  if (StorageDriver.mode === 'fsa' && StorageDriver.dirHandle) {
+  if (StorageDriver.mode === 'tauri') {
+    if (badge) {
+      badge.textContent = '🟢 原生桌面模式 (Tauri)';
+      badge.style.background = 'rgba(16, 185, 129, 0.25)';
+      badge.style.color = '#34d399';
+    }
+    if (pathInfo) {
+      pathInfo.style.display = 'block';
+      pathInfo.innerHTML = `已绑定本地磁盘目录：<b>${StorageDriver.tauriRoot}</b> (Tauri 原生直读，零黑框免授权)`;
+    }
+    if (btnDisconnect) btnDisconnect.style.display = 'none';
+    if (btnPick) btnPick.innerHTML = '<span>📂 切换本地知识库目录</span>';
+  } else if (StorageDriver.mode === 'fsa' && StorageDriver.dirHandle) {
     if (badge) {
       badge.textContent = '🟢 本地直连中';
       badge.style.background = 'rgba(34, 197, 94, 0.2)';
@@ -232,12 +244,18 @@ const StorageDriver = {
   mode: 'auto', // 'fsa' | 'server' | 'tauri' | 'electron'
   dirHandle: null,
   dirName: '',
+  tauriFs: null,
+  tauriDialog: null,
+  tauriRoot: '',
+  activeBlobUrls: new Set(),
 
   async init() {
-    // 1. Detect Desktop Shells (Tauri / Electron)
-    if (window.__TAURI__ || window.__TAURI_INTERNALS__) {
+    // 1. Detect Desktop Shells (Tauri v2 / Electron)
+    if (window.__TAURI__ || window.__TAURI_INTERNALS__ || window.__TAURI_METADATA__) {
       this.mode = 'tauri';
       console.log('StorageDriver: Detected Tauri runtime.');
+      await this.initTauri();
+      updateStorageStatusUI();
       return;
     }
     if (window.electronAPI || (window.process && window.process.versions && window.process.versions.electron)) {
@@ -272,7 +290,74 @@ const StorageDriver = {
     updateStorageStatusUI();
   },
 
+  async initTauri() {
+    try {
+      this.tauriFs = await import('@tauri-apps/plugin-fs');
+      this.tauriDialog = await import('@tauri-apps/plugin-dialog');
+    } catch (e) {
+      this.tauriFs = window.__TAURI__?.fs || null;
+      this.tauriDialog = window.__TAURI__?.dialog || null;
+    }
+
+    const defaultPath = 'd:\\新建文件夹\\knowledge_base';
+    let saved = localStorage.getItem('ai_kb_tauri_root_path') || defaultPath;
+
+    let pathExists = false;
+    if (this.tauriFs) {
+      try {
+        pathExists = await this.tauriFs.exists(saved);
+      } catch (e) {
+        console.warn('Tauri check exists warning:', e);
+      }
+    }
+
+    if (pathExists) {
+      this.tauriRoot = saved;
+      this.dirName = saved.split('\\').pop() || saved;
+      localStorage.setItem('ai_kb_tauri_root_path', saved);
+      console.log('StorageDriver: Auto-loaded remembered Tauri directory:', this.tauriRoot);
+    } else {
+      console.log('StorageDriver: Default path not found, opening native dialog...');
+      await this.pickDirectoryTauri();
+    }
+  },
+
+  async pickDirectoryTauri() {
+    if (!this.tauriDialog) {
+      try {
+        this.tauriDialog = await import('@tauri-apps/plugin-dialog');
+      } catch (e) {
+        this.tauriDialog = window.__TAURI__?.dialog;
+      }
+    }
+    if (!this.tauriDialog) return false;
+    try {
+      const selected = await this.tauriDialog.open({
+        directory: true,
+        multiple: false,
+        title: '选择本地知识库文件夹 (如 d:\\新建文件夹\\knowledge_base)'
+      });
+      if (selected && typeof selected === 'string') {
+        this.tauriRoot = selected;
+        this.dirName = selected.split('\\').pop() || selected;
+        localStorage.setItem('ai_kb_tauri_root_path', selected);
+        showToast(`已加载本地知识库：${this.dirName}`);
+        updateStorageStatusUI();
+        await loadTree();
+        await loadFile('INDEX.md');
+        if (typeof refreshShelfWithTree === 'function') refreshShelfWithTree();
+        return true;
+      }
+    } catch (e) {
+      console.warn('Tauri dialog failed:', e);
+    }
+    return false;
+  },
+
   async pickDirectory() {
+    if (this.mode === 'tauri') {
+      return await this.pickDirectoryTauri();
+    }
     if (!('showDirectoryPicker' in window)) {
       alert('您的浏览器不支持 File System Access API，建议使用最新版 Google Chrome 或 Microsoft Edge 浏览器。');
       return false;
@@ -309,7 +394,60 @@ const StorageDriver = {
     await loadTree();
   },
 
+  async scanDirectoryTauri(rootPath, relPath = '') {
+    if (!this.tauriFs) return [];
+    const fullDirPath = relPath ? `${rootPath}\\${relPath.replace(/\//g, '\\')}` : rootPath;
+    const entries = await this.tauriFs.readDir(fullDirPath);
+    const result = [];
+    const IGNORED = new Set(['.git', '.DS_Store', 'node_modules', '.idea', '.vscode', 'Thumbs.db']);
+
+    for (const entry of entries) {
+      if (IGNORED.has(entry.name)) continue;
+      const itemRelPath = relPath ? `${relPath}/${entry.name}` : entry.name;
+      const fullItemPath = `${rootPath}\\${itemRelPath.replace(/\//g, '\\')}`;
+
+      if (entry.isDirectory) {
+        const children = await this.scanDirectoryTauri(rootPath, itemRelPath);
+        result.push({
+          name: entry.name,
+          type: 'directory',
+          relPath: itemRelPath,
+          children
+        });
+      } else if (entry.isFile) {
+        const ext = '.' + entry.name.split('.').pop().toLowerCase();
+        let size = 0;
+        let mtime = new Date().toISOString();
+        try {
+          const s = await this.tauriFs.stat(fullItemPath);
+          if (s) {
+            size = s.size || 0;
+            if (s.mtime) mtime = new Date(s.mtime).toISOString();
+          }
+        } catch (e) {}
+
+        result.push({
+          name: entry.name,
+          type: 'file',
+          relPath: itemRelPath,
+          size,
+          mtime,
+          ext
+        });
+      }
+    }
+
+    result.sort((a, b) => {
+      if (a.type !== b.type) return a.type === 'directory' ? -1 : 1;
+      return a.name.localeCompare(b.name, 'zh-CN');
+    });
+    return result;
+  },
+
   async getTree() {
+    if (this.mode === 'tauri' && this.tauriFs && this.tauriRoot) {
+      return await this.scanDirectoryTauri(this.tauriRoot);
+    }
     if (this.mode === 'fsa' && this.dirHandle) {
       return await scanDirectoryFSA(this.dirHandle);
     }
@@ -319,6 +457,48 @@ const StorageDriver = {
   },
 
   async readFile(relPath) {
+    if (this.mode === 'tauri' && this.tauriFs && this.tauriRoot) {
+      try {
+        const fullPath = `${this.tauriRoot}\\${relPath.replace(/\//g, '\\')}`;
+        const ext = '.' + relPath.split('.').pop().toLowerCase();
+        const isBinary = ['.png', '.jpg', '.jpeg', '.gif', '.svg', '.pdf', '.webp', '.ico'].includes(ext);
+
+        if (isBinary) {
+          const bytes = await this.tauriFs.readFile(fullPath);
+          let mime = 'application/octet-stream';
+          if (ext === '.pdf') mime = 'application/pdf';
+          else if (['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.ico'].includes(ext)) {
+            mime = ext === '.svg' ? 'image/svg+xml' : `image/${ext.replace('.', '')}`;
+          }
+          const blob = new Blob([bytes], { type: mime });
+          const url = URL.createObjectURL(blob);
+          this.activeBlobUrls.add(url);
+          return {
+            success: true,
+            name: relPath.split('/').pop(),
+            path: relPath,
+            ext,
+            size: bytes.byteLength,
+            binary: true,
+            url
+          };
+        } else {
+          const content = await this.tauriFs.readTextFile(fullPath);
+          return {
+            success: true,
+            name: relPath.split('/').pop(),
+            path: relPath,
+            ext,
+            size: content.length,
+            content,
+            binary: false
+          };
+        }
+      } catch (err) {
+        return { success: false, error: err.message };
+      }
+    }
+
     if (this.mode === 'fsa' && this.dirHandle) {
       try {
         const fileHandle = await getFsaHandleByPath(this.dirHandle, relPath);
@@ -359,6 +539,24 @@ const StorageDriver = {
   },
 
   async writeFile(relPath, content) {
+    if (this.mode === 'tauri' && this.tauriFs && this.tauriRoot) {
+      try {
+        const fullPath = `${this.tauriRoot}\\${relPath.replace(/\//g, '\\')}`;
+        const lastSlash = Math.max(fullPath.lastIndexOf('\\'), fullPath.lastIndexOf('/'));
+        if (lastSlash > 0) {
+          const parentDir = fullPath.substring(0, lastSlash);
+          const exists = await this.tauriFs.exists(parentDir);
+          if (!exists) {
+            await this.tauriFs.mkdir(parentDir, { recursive: true });
+          }
+        }
+        await this.tauriFs.writeTextFile(fullPath, content);
+        return { success: true, savedPath: relPath };
+      } catch (err) {
+        return { success: false, error: err.message };
+      }
+    }
+
     if (this.mode === 'fsa' && this.dirHandle) {
       try {
         const fileHandle = await getFsaHandleByPath(this.dirHandle, relPath, true);
@@ -380,6 +578,16 @@ const StorageDriver = {
   },
 
   async deleteFile(relPath) {
+    if (this.mode === 'tauri' && this.tauriFs && this.tauriRoot) {
+      try {
+        const fullPath = `${this.tauriRoot}\\${relPath.replace(/\//g, '\\')}`;
+        await this.tauriFs.remove(fullPath, { recursive: true });
+        return { success: true, deleted: relPath };
+      } catch (err) {
+        return { success: false, error: err.message };
+      }
+    }
+
     if (this.mode === 'fsa' && this.dirHandle) {
       try {
         const parts = relPath.replace(/\\/g, '/').split('/').filter(Boolean);

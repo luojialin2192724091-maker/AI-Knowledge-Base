@@ -38,5 +38,7 @@ server/prisma/*.db-wal
 # OS Files
 .DS_Store
 Thumbs.db
+__pycache__/
+*.py[cod]
 *.apk
 !AI_Knowledge_App.apk
