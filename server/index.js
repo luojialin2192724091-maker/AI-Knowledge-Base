@@ -13,8 +13,9 @@ import { recordImageToCatalog } from './core/imageCatalog.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, '..');
-const KB_DIR = path.join(ROOT_DIR, 'knowledge_base');
-const PUBLIC_DIR = path.join(ROOT_DIR, 'public');
+const KB_DIR = process.env.KB_DIR || path.join(ROOT_DIR, 'knowledge_base');
+const PUBLIC_DIR = process.env.PUBLIC_DIR || path.join(ROOT_DIR, 'public');
+const STORAGE_DIR = process.env.STORAGE_DIR || path.join(ROOT_DIR, 'storage', 'uploads');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -26,7 +27,10 @@ app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 // Static frontend
 app.use(express.static(PUBLIC_DIR));
 app.use('/src', express.static(path.join(ROOT_DIR, 'src')));
-// Static images and PDFs
+
+// Dynamic user file storage (Phase 09: Dynamic & Static Separation)
+app.use('/storage/uploads', express.static(STORAGE_DIR));
+// Backward compatibility for existing knowledge base paths
 app.use('/assets', express.static(path.join(KB_DIR, '05_Assets_and_Images')));
 app.use('/raw_pdfs', express.static(path.join(KB_DIR, '04_PDF_and_References', 'raw_pdfs')));
 

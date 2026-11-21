@@ -17,6 +17,14 @@ android/captures/
 *.zip
 .temp/
 
+# User uploaded dynamic storage files (Phase 09: Dynamic & Static Separation)
+storage/uploads/images/*
+!storage/uploads/images/.gitkeep
+storage/uploads/pdfs/*
+!storage/uploads/pdfs/.gitkeep
+storage/uploads/docs/*
+!storage/uploads/docs/.gitkeep
+
 # Environment
 .env
 .env.local

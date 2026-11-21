@@ -424,7 +424,7 @@ export function walkDir(dir, callback) {
     id: 'doc_raw_pdf_02',
     path: '04_PDF_and_References/raw_pdfs/0.2.pdf',
     type: 'pdf',
-    fileUrl: '/raw_pdfs/0.2.pdf',
+    fileUrl: '/storage/uploads/pdfs/0.2.pdf',
     tags: ['pdf', 'binary', 'source'],
     size: 643524,
     updatedAt: '2026-11-20T15:21:00.000Z'

@@ -1,2346 +1,857 @@
-<!DOCTYPE html>
-<html lang="en">
+﻿<!DOCTYPE html>
+<html lang="zh-CN" translate="no" class="notranslate">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>Leon Vasari: Curved VHS Archive (1955–1990)</title>
+  <meta name="google" content="notranslate">
+  <title>AI 通用资料库 | Leon Vasari Curved Archive</title>
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" type="image/x-icon" href="/favicon.ico">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <meta name="theme-color" content="#ECE8E0">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="AI知识库">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   
-  <!-- Google Fonts -->
+  <!-- Google Fonts: Inter Tight, Newsreader, Noto Sans JP -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;1,6..72,400&family=Noto+Sans+JP:wght@500&display=swap" rel="stylesheet">
-  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@800&text=%E6%98%A0%E7%94%BB%E3%81%AE%E8%A8%98%E6%86%B6&display=block" rel="stylesheet">
-
-  <style>
-    /* ========================================================
-       Design Tokens & Base Styles
-       ======================================================== */
-    :root {
-      --paper: #ECE8E0;
-      --sheet: #F3F0EA;
-      --ink: #141414;
-      --muted: #6D6A63;
-      --cobalt: #1F3FB0;
-      --rule: rgba(20, 20, 20, .9);
-      --ease: cubic-bezier(.2, .8, .2, 1);
-      --H: min(47vh, 33vw);
-      --cy: 41%;
-
-      --sans: "Inter Tight", "Noto Sans JP", system-ui, -apple-system, sans-serif;
-      --serif: "Newsreader", Georgia, serif;
-      --kanji-hero: "Noto Sans JP", sans-serif;
-
-      --tape-w: calc(var(--H) * 0.58);
-      --spine-w: calc(var(--H) * 0.125);
-    }
-
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-      user-select: none;
-      -webkit-user-select: none;
-      -webkit-font-smoothing: antialiased;
-      -moz-osx-font-smoothing: grayscale;
-    }
-
-    html, body {
-      width: 100vw;
-      height: 100vh;
-      overflow: hidden;
-      background-color: var(--paper);
-      color: var(--ink);
-      font-family: var(--sans);
-      position: relative;
-    }
-
-    /* Paper grain overlay */
-    .paper-grain-overlay {
-      position: fixed;
-      inset: 0;
-      pointer-events: none;
-      z-index: 100;
-      background-image: radial-gradient(rgba(20, 20, 20, 0.04) 1px, transparent 0);
-      background-size: 4px 4px;
-      mix-blend-mode: multiply;
-    }
-
-    .vignette-overlay {
-      position: fixed;
-      inset: 0;
-      pointer-events: none;
-      z-index: 10;
-      background: radial-gradient(circle at 50% 45%, transparent 45%, rgba(30, 28, 24, 0.07) 100%);
-    }
-
-    /* ========================================================
-       Background Giant Halftone Kanji Columns
-       ======================================================== */
-    .bg-kanji-wrap {
-      position: absolute;
-      inset: 0;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 0 4.5vw;
-      pointer-events: none;
-      z-index: 1;
-    }
-
-    .kanji-col {
-      writing-mode: vertical-rl;
-      text-orientation: upright;
-      font-family: var(--kanji-hero);
-      font-weight: 800;
-      font-size: clamp(100px, 16vw, 220px);
-      line-height: 0.95;
-      letter-spacing: 0.05em;
-      color: rgba(20, 20, 20, 0.07);
-      display: flex;
-      align-items: center;
-      transform: translateY(-4%);
-      background-image: radial-gradient(circle, rgba(20, 20, 20, 0.18) 1.5px, transparent 1.6px);
-      background-size: 5px 5px;
-      -webkit-background-clip: text;
-      background-clip: text;
-      -webkit-text-fill-color: transparent;
-    }
-
-    .kanji-col.left {
-      margin-left: -1vw;
-    }
-
-    .kanji-col.right {
-      margin-right: -1vw;
-    }
-
-    /* ========================================================
-       Header & Archival Identity
-       ======================================================== */
-    .archive-header {
-      position: absolute;
-      top: 0;
-      left: 0;
-      right: 0;
-      height: 64px;
-      padding: 0 40px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      z-index: 40;
-      border-bottom: 1px solid rgba(20, 20, 20, 0.12);
-      font-size: 12px;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      font-weight: 600;
-    }
-
-    .archive-brand {
-      display: flex;
-      align-items: center;
-      gap: 16px;
-    }
-
-    .brand-pill {
-      background: var(--ink);
-      color: var(--paper);
-      padding: 3px 8px;
-      border-radius: 2px;
-      font-size: 11px;
-      font-weight: 600;
-      letter-spacing: 0.1em;
-    }
-
-    .brand-title {
-      color: var(--ink);
-      font-size: 13px;
-      font-weight: 600;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-
-    .brand-sub {
-      color: var(--muted);
-      font-weight: 500;
-      font-size: 11px;
-    }
-
-    .archive-meta-right {
-      display: flex;
-      align-items: center;
-      gap: 24px;
-      color: var(--muted);
-    }
-
-    .sound-toggle-btn {
-      background: transparent;
-      border: 1px solid rgba(20, 20, 20, 0.25);
-      padding: 4px 10px;
-      border-radius: 2px;
-      font-family: var(--sans);
-      font-size: 11px;
-      font-weight: 600;
-      color: var(--ink);
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      transition: border-color 0.15s, background-color 0.15s;
-    }
-
-    .sound-toggle-btn:hover {
-      background: rgba(20, 20, 20, 0.05);
-      border-color: var(--ink);
-    }
-
-    .sound-indicator {
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: var(--cobalt);
-    }
-
-    .sound-indicator.muted {
-      background: var(--muted);
-    }
-
-    /* ========================================================
-       3D Curved Shelf Viewport
-       ======================================================== */
-    .shelf-viewport {
-      position: absolute;
-      inset: 0;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      perspective: 1200px;
-      perspective-origin: 50% var(--cy);
-      overflow: hidden;
-      z-index: 20;
-      cursor: grab;
-    }
-
-    .shelf-viewport:active {
-      cursor: grabbing;
-    }
-
-    .shelf-stage {
-      position: absolute;
-      top: var(--cy);
-      left: 50%;
-      transform-style: preserve-3d;
-      width: 0;
-      height: 0;
-    }
-
-    /* ========================================================
-       Individual VHS Tape 3D Box
-       ======================================================== */
-    .vhs-tape {
-      position: absolute;
-      top: calc(var(--H) * -0.5);
-      left: calc(var(--tape-w) * -0.5);
-      width: var(--tape-w);
-      height: var(--H);
-      transform-style: preserve-3d;
-      will-change: transform;
-      cursor: pointer;
-    }
-
-    /* Soft floor shadow under active & shelf tapes */
-    .vhs-floor-shadow {
-      position: absolute;
-      bottom: -32px;
-      left: 5%;
-      width: 90%;
-      height: 38px;
-      border-radius: 50%;
-      background: radial-gradient(ellipse at center, rgba(16, 16, 16, 0.45) 0%, rgba(20, 20, 20, 0.18) 45%, transparent 75%);
-      transform: rotateX(90deg) translateZ(10px);
-      pointer-events: none;
-      filter: blur(8px);
-    }
-
-    /* Front Cover */
-    .vhs-front {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      background: #181818;
-      backface-visibility: hidden;
-      border-radius: 2px;
-      overflow: hidden;
-      box-shadow: 0 16px 36px -8px rgba(18, 16, 12, 0.42), 0 2px 6px rgba(0, 0, 0, 0.15);
-      transform: translateZ(calc(var(--spine-w) * 0.5));
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      display: flex;
-      flex-direction: column;
-    }
-
-    /* Spine (Left side) */
-    .vhs-spine {
-      position: absolute;
-      top: 0;
-      left: 0;
-      width: var(--spine-w);
-      height: 100%;
-      background: #242424;
-      transform-origin: left center;
-      transform: rotateY(-90deg) translateZ(0);
-      overflow: hidden;
-      box-shadow: inset 0 0 10px rgba(0, 0, 0, 0.6);
-      border-left: 1px solid rgba(255, 255, 255, 0.1);
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      padding: 10px 4px;
-    }
-
-    /* Top Face */
-    .vhs-top-cap {
-      position: absolute;
-      top: 0;
-      left: 0;
-      width: var(--tape-w);
-      height: var(--spine-w);
-      background: #111111;
-      transform-origin: top center;
-      transform: rotateX(90deg);
-      border: 1px solid rgba(255, 255, 255, 0.05);
-    }
-
-    /* Worn paper tape textures */
-    .paper-crease-overlay {
-      position: absolute;
-      inset: 0;
-      pointer-events: none;
-      background: linear-gradient(135deg, rgba(255, 255, 255, 0.12) 0%, transparent 20%, rgba(0, 0, 0, 0.25) 85%, rgba(0, 0, 0, 0.4) 100%);
-      mix-blend-mode: overlay;
-    }
-
-    .vhs-vintage-sticker {
-      position: absolute;
-      background: #FDFBF7;
-      color: #121212;
-      font-family: var(--sans);
-      font-size: 8px;
-      font-weight: 600;
-      letter-spacing: 0.06em;
-      padding: 2px 6px;
-      border-radius: 1px;
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
-      border-left: 2px solid var(--cobalt);
-      text-transform: uppercase;
-      z-index: 10;
-    }
-
-    .vhs-spine-text {
-      writing-mode: vertical-rl;
-      text-orientation: mixed;
-      font-family: var(--sans);
-      font-size: 11px;
-      font-weight: 600;
-      letter-spacing: 0.14em;
-      color: #FFFFFF;
-      text-transform: uppercase;
-      margin: auto 0;
-      white-space: nowrap;
-      text-overflow: ellipsis;
-      overflow: hidden;
-      max-height: 70%;
-      text-align: center;
-    }
-
-    .vhs-spine-kanji {
-      writing-mode: vertical-rl;
-      text-orientation: upright;
-      font-family: "Noto Sans JP", sans-serif;
-      font-size: 11px;
-      font-weight: 500;
-      color: rgba(255, 255, 255, 0.7);
-      letter-spacing: 0.1em;
-    }
-
-    .vhs-spine-logo {
-      font-size: 8px;
-      font-weight: 600;
-      letter-spacing: 0.08em;
-      text-align: center;
-      color: rgba(255, 255, 255, 0.5);
-      border-top: 1px solid rgba(255, 255, 255, 0.15);
-      padding-top: 4px;
-      text-transform: uppercase;
-    }
-
-    /* Active cover prompt */
-    .active-cover-badge {
-      position: absolute;
-      bottom: 12px;
-      left: 50%;
-      transform: translateX(-50%);
-      background: rgba(20, 20, 20, 0.88);
-      color: #F7F5F0;
-      font-size: 9px;
-      font-weight: 600;
-      letter-spacing: 0.12em;
-      padding: 4px 10px;
-      border-radius: 2px;
-      border: 1px solid rgba(255, 255, 255, 0.2);
-      text-transform: uppercase;
-      pointer-events: none;
-      white-space: nowrap;
-      backdrop-filter: blur(4px);
-    }
-
-    /* ========================================================
-       Caption & Metadata Area (Below Cover)
-       ======================================================== */
-    .caption-container {
-      position: absolute;
-      top: calc(var(--cy) + (var(--H) * 0.5) + 20px);
-      left: 0;
-      right: 0;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      text-align: center;
-      z-index: 30;
-      pointer-events: none;
-    }
-
-    .caption-inner-wrap {
-      max-width: 680px;
-      padding: 0 20px;
-      pointer-events: auto;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-    }
-
-    .nav-arrows-wrap {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 36px;
-      margin-bottom: 4px;
-    }
-
-    .arrow-btn {
-      background: transparent;
-      border: 1px solid rgba(20, 20, 20, 0.22);
-      width: 38px;
-      height: 38px;
-      border-radius: 50%;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-      color: var(--ink);
-      font-size: 15px;
-      transition: background-color 0.15s, border-color 0.15s, transform 0.15s;
-    }
-
-    .arrow-btn:hover {
-      border-color: var(--cobalt);
-      background: rgba(31, 63, 176, 0.06);
-      color: var(--cobalt);
-      transform: scale(1.05);
-    }
-
-    .arrow-btn:active {
-      transform: scale(0.96);
-    }
-
-    /* Masked reveal container for Zero-Opacity-Fade motion law */
-    .caption-mask {
-      overflow: hidden;
-      display: block;
-    }
-
-    .caption-title {
-      font-size: clamp(22px, 2.8vw, 34px);
-      font-weight: 600;
-      color: var(--cobalt);
-      letter-spacing: -0.01em;
-      line-height: 1.15;
-      text-transform: uppercase;
-      will-change: transform;
-    }
-
-    .caption-subtitle {
-      font-size: 14px;
-      color: var(--muted);
-      font-weight: 500;
-      margin-top: 4px;
-      letter-spacing: 0.02em;
-      will-change: transform;
-    }
-
-    .caption-rule {
-      width: 48px;
-      height: 1.5px;
-      background-color: var(--rule);
-      margin: 9px auto;
-      will-change: transform;
-    }
-
-    .caption-meta {
-      font-size: 12px;
-      letter-spacing: 0.14em;
-      text-transform: uppercase;
-      font-weight: 600;
-      color: var(--ink);
-      will-change: transform;
-    }
-
-    /* ========================================================
-       Bottom 1955–1990 Timeline Ruler
-       ======================================================== */
-    .timeline-wrapper {
-      position: absolute;
-      bottom: 96px;
-      left: 0;
-      right: 0;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      z-index: 30;
-      padding: 0 40px;
-    }
-
-    .timeline-ruler {
-      position: relative;
-      width: min(92vw, 1050px);
-      height: 44px;
-      cursor: pointer;
-    }
-
-    .timeline-track-line {
-      position: absolute;
-      top: 14px;
-      left: 0;
-      right: 0;
-      height: 1px;
-      background: rgba(20, 20, 20, 0.25);
-    }
-
-    .timeline-ticks-row {
-      position: absolute;
-      top: 14px;
-      left: 0;
-      right: 0;
-      height: 30px;
-      display: flex;
-      justify-content: space-between;
-    }
-
-    .timeline-tick-unit {
-      position: relative;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-    }
-
-    .tick-mark {
-      width: 1px;
-      background: rgba(20, 20, 20, 0.35);
-      height: 6px;
-    }
-
-    .tick-mark.major {
-      height: 12px;
-      background: var(--ink);
-      width: 1.5px;
-    }
-
-    .tick-label {
-      position: absolute;
-      top: 16px;
-      font-size: 11px;
-      font-weight: 600;
-      color: var(--muted);
-      letter-spacing: 0.04em;
-      transform: translateX(-50%);
-      white-space: nowrap;
-    }
-
-    .tick-label.active {
-      color: var(--cobalt);
-      font-weight: 600;
-    }
-
-    /* Gliding Cobalt Dot */
-    .timeline-gliding-dot {
-      position: absolute;
-      top: 9px;
-      left: 0;
-      width: 11px;
-      height: 11px;
-      border-radius: 50%;
-      background: var(--cobalt);
-      transform: translate(-50%, 0);
-      box-shadow: 0 0 0 3px rgba(31, 63, 176, 0.2);
-      pointer-events: none;
-      will-change: transform;
-      transition: box-shadow 0.2s;
-    }
-
-    .timeline-floating-tag {
-      position: absolute;
-      bottom: 16px;
-      left: 50%;
-      transform: translateX(-50%);
-      background: var(--cobalt);
-      color: #FFF;
-      font-size: 10px;
-      font-weight: 600;
-      letter-spacing: 0.08em;
-      padding: 2px 6px;
-      border-radius: 2px;
-      white-space: nowrap;
-      pointer-events: none;
-    }
-
-    /* Tape pips on ruler */
-    .timeline-tape-pip {
-      position: absolute;
-      top: 12px;
-      width: 5px;
-      height: 5px;
-      border-radius: 50%;
-      background: rgba(20, 20, 20, 0.45);
-      transform: translateX(-50%);
-      pointer-events: none;
-    }
-
-    .timeline-tape-pip.active {
-      background: var(--cobalt);
-      transform: translateX(-50%) scale(1.4);
-    }
-
-    /* ========================================================
-       Full-Screen Detail Sheet (Expanded State)
-       ======================================================== */
-    .detail-sheet-overlay {
-      position: fixed;
-      inset: 0;
-      background-color: var(--sheet);
-      z-index: 200;
-      display: none;
-      overflow-y: auto;
-      overflow-x: hidden;
-      clip-path: inset(100% 0 0 0); /* Initial closed clip */
-    }
-
-    .detail-sheet-inner {
-      min-height: 100vh;
-      display: grid;
-      grid-template-columns: minmax(360px, 42vw) 1fr;
-      padding: 40px 60px;
-      gap: 50px;
-      max-width: 1500px;
-      margin: 0 auto;
-      position: relative;
-    }
-
-    /* Close Button */
-    .detail-close-btn {
-      position: absolute;
-      top: 36px;
-      right: 48px;
-      background: transparent;
-      border: 1px solid rgba(20, 20, 20, 0.3);
-      padding: 6px 14px;
-      border-radius: 2px;
-      font-family: var(--sans);
-      font-size: 12px;
-      font-weight: 600;
-      letter-spacing: 0.1em;
-      text-transform: uppercase;
-      color: var(--ink);
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      z-index: 220;
-      transition: all 0.15s ease;
-    }
-
-    .detail-close-btn:hover {
-      background: var(--ink);
-      color: var(--sheet);
-    }
-
-    /* Left Column: Poster with Ink Bleed */
-    .detail-poster-col {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .poster-bleed-wrapper {
-      position: relative;
-      width: 100%;
-      max-width: 440px;
-      aspect-ratio: 1 / 1.48;
-      border-radius: 3px;
-      overflow: hidden;
-      box-shadow: 0 24px 50px -10px rgba(20, 20, 20, 0.35);
-      background: #111;
-      border: 1px solid rgba(20, 20, 20, 0.15);
-    }
-
-    .poster-bleed-img {
-      width: 100%;
-      height: 100%;
-      display: block;
-      filter: url(#ink-bleed);
-      will-change: clip-path, filter;
-    }
-
-    .poster-worn-crease {
-      position: absolute;
-      inset: 0;
-      pointer-events: none;
-      background-image: 
-        linear-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(255, 255, 255, 0.08) 1px, transparent 1px);
-      background-size: 50% 50%;
-      mix-blend-mode: overlay;
-    }
-
-    /* Right Column: Spec & Archival Reading */
-    .detail-info-col {
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-      padding-right: 20px;
-    }
-
-    .detail-meta-tag-bar {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      font-size: 11px;
-      font-weight: 600;
-      letter-spacing: 0.12em;
-      text-transform: uppercase;
-      color: var(--muted);
-      margin-bottom: 14px;
-    }
-
-    .archive-status-chip {
-      background: rgba(31, 63, 176, 0.1);
-      color: var(--cobalt);
-      padding: 3px 8px;
-      border-radius: 2px;
-      border: 1px solid rgba(31, 63, 176, 0.25);
-    }
-
-    .detail-film-title {
-      font-size: clamp(34px, 4.2vw, 56px);
-      font-weight: 600;
-      letter-spacing: -0.02em;
-      line-height: 1.05;
-      color: var(--cobalt);
-      text-transform: uppercase;
-      margin-bottom: 6px;
-    }
-
-    .detail-film-kanji-sub {
-      font-size: 18px;
-      font-family: "Noto Sans JP", var(--sans);
-      color: var(--muted);
-      font-weight: 500;
-      margin-bottom: 22px;
-      display: flex;
-      align-items: center;
-      gap: 12px;
-    }
-
-    .detail-grid-specs {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 16px;
-      padding: 16px 0;
-      border-top: 1px solid rgba(20, 20, 20, 0.15);
-      border-bottom: 1px solid rgba(20, 20, 20, 0.15);
-      margin-bottom: 26px;
-      font-size: 12px;
-    }
-
-    .spec-item {
-      display: flex;
-      flex-direction: column;
-      gap: 3px;
-    }
-
-    .spec-label {
-      font-size: 10px;
-      font-weight: 600;
-      letter-spacing: 0.1em;
-      color: var(--muted);
-      text-transform: uppercase;
-    }
-
-    .spec-val {
-      font-weight: 600;
-      color: var(--ink);
-    }
-
-    .detail-synopsis {
-      font-family: var(--serif);
-      font-size: clamp(16px, 1.35vw, 19px);
-      line-height: 1.65;
-      color: #222222;
-      margin-bottom: 24px;
-    }
-
-    .detail-synopsis::first-letter {
-      font-size: 2.8em;
-      line-height: 0.85;
-      float: left;
-      margin-right: 8px;
-      font-family: var(--sans);
-      font-weight: 600;
-      color: var(--cobalt);
-    }
-
-    .detail-curator-note {
-      background: rgba(20, 20, 20, 0.04);
-      border-left: 3px solid var(--cobalt);
-      padding: 14px 18px;
-      font-size: 13px;
-      color: var(--muted);
-      line-height: 1.6;
-      border-radius: 0 4px 4px 0;
-      margin-bottom: 28px;
-    }
-
-    .curator-sign {
-      margin-top: 6px;
-      font-size: 11px;
-      font-weight: 600;
-      letter-spacing: 0.08em;
-      color: var(--ink);
-      text-transform: uppercase;
-    }
-
-    .detail-actions-row {
-      display: flex;
-      align-items: center;
-      gap: 16px;
-    }
-
-    .btn-action-primary {
-      background: var(--cobalt);
-      color: #FFFFFF;
-      border: none;
-      padding: 10px 22px;
-      font-family: var(--sans);
-      font-size: 12px;
-      font-weight: 600;
-      letter-spacing: 0.1em;
-      text-transform: uppercase;
-      border-radius: 2px;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      transition: background-color 0.15s, transform 0.15s;
-    }
-
-    .btn-action-primary:hover {
-      background: #172F88;
-      transform: translateY(-1px);
-    }
-
-    .btn-action-secondary {
-      background: transparent;
-      color: var(--ink);
-      border: 1px solid rgba(20, 20, 20, 0.25);
-      padding: 10px 18px;
-      font-family: var(--sans);
-      font-size: 12px;
-      font-weight: 600;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      border-radius: 2px;
-      cursor: pointer;
-      transition: all 0.15s;
-    }
-
-    .btn-action-secondary:hover {
-      border-color: var(--ink);
-      background: rgba(20, 20, 20, 0.05);
-    }
-
-    /* Responsive adjustments */
-    @media (max-width: 900px) {
-      .detail-sheet-inner {
-        grid-template-columns: 1fr;
-        padding: 30px 24px;
-        gap: 30px;
-      }
-      .poster-bleed-wrapper {
-        max-width: 280px;
-      }
-      .archive-header {
-        padding: 0 20px;
-      }
-      .timeline-wrapper {
-        padding: 0 16px;
-      }
-    }
-
-    /* ========================================================
-       Bencho Dark-Mode Magnifying Dock
-       ======================================================== */
-    :root {
-      --dock-bg: rgba(24, 24, 28, 0.72);
-      --dock-border: rgba(255, 255, 255, 0.09);
-      --dock-highlight: rgba(255, 255, 255, 0.14);
-      --tile-bg: #18181C;
-      --tile-border: rgba(255, 255, 255, 0.10);
-      --text: #F4F4F5;
-      --muted: #A1A1AA;
-      --dot: #E4E4E7;
-      --tooltip-bg: rgba(24, 24, 28, 0.94);
-    }
-
-    #desktopDock {
-      position: fixed;
-      bottom: 14px;
-      left: 50%;
-      transform: translateX(-50%);
-      z-index: 9000;
-      pointer-events: none;
-    }
-
-    .dock-bar {
-      display: flex;
-      align-items: flex-end;
-      gap: 5px;
-      padding: 10px 14px;
-      background: var(--dock-bg);
-      backdrop-filter: blur(24px) saturate(190%);
-      -webkit-backdrop-filter: blur(24px) saturate(190%);
-      border: 1px solid var(--dock-border);
-      border-radius: 22px;
-      box-shadow: 0 12px 38px rgba(0, 0, 0, 0.45), inset 0 1px 0 var(--dock-highlight);
-      pointer-events: auto;
-    }
-
-    .dock-item {
-      position: relative;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      width: 48px;
-      height: 48px;
-      cursor: pointer;
-      will-change: width, height;
-      flex-shrink: 0;
-    }
-
-    .dock-icon-wrap {
-      width: 100%;
-      height: 100%;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: var(--tile-bg);
-      border: 1px solid var(--tile-border);
-      border-radius: 14px;
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
-      color: rgba(255, 255, 255, 0.88);
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-      transition: background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, color 0.2s ease;
-    }
-
-    .dock-item:hover .dock-icon-wrap {
-      background: #24242C;
-      border-color: rgba(255, 255, 255, 0.24);
-      color: #fff;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.2);
-    }
-
-    .dock-item:active .dock-icon-wrap {
-      background: rgba(45, 45, 55, 0.95);
-      transform: translateY(1px);
-    }
-
-    .dock-icon-wrap svg {
-      width: 20px;
-      height: 20px;
-      flex-shrink: 0;
-      stroke: currentColor;
-    }
-
-    .dock-tooltip {
-      position: absolute;
-      bottom: calc(100% + 14px);
-      left: 50%;
-      transform: translateX(-50%);
-      background: var(--tooltip-bg);
-      color: #F4F4F5;
-      font-size: 11px;
-      font-weight: 500;
-      font-family: var(--sans);
-      padding: 5px 11px;
-      border-radius: 7px;
-      border: 1px solid var(--dock-border);
-      white-space: nowrap;
-      pointer-events: none;
-      opacity: 0;
-      clip-path: inset(0 50% 0 50%);
-      transition: clip-path 0.22s cubic-bezier(.2,.8,.2,1), opacity 0.16s ease;
-      z-index: 9001;
-      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
-    }
-
-    .dock-item:hover .dock-tooltip {
-      opacity: 1;
-      clip-path: inset(0 0% 0 0%);
-    }
-  </style>
+  <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;1,6..72,400&family=Noto+Sans+JP:wght@500;800&display=swap" rel="stylesheet">
+  
+  <link rel="stylesheet" href="/style.css">
+  <!-- Local Offline Markdown Parser -->
+  <script src="/vendor/marked.min.js"></script>
 </head>
 <body>
 
-  <!-- SVG Filters & Definitions -->
+  <!-- SVG Filters & Paper Grain Overlays -->
   <svg width="0" height="0" style="position: absolute; pointer-events: none;">
     <defs>
-      <!-- Ink Bleed Turbulence Filter for Poster Reveal -->
       <filter id="ink-bleed" x="-20%" y="-20%" width="140%" height="140%">
         <feTurbulence type="fractalNoise" baseFrequency="0.038" numOctaves="4" result="noise" id="ink-turbulence" />
-        <feDisplacementMap in="SourceGraphic" in2="noise" scale="32" xChannelSelector="R" yChannelSelector="G" result="displaced" id="ink-disp-map" />
+        <feDisplacementMap in="SourceGraphic" in2="noise" scale="32" xChannelSelector="R" yChannelSelector="G" result="displaced" />
       </filter>
     </defs>
   </svg>
-
-  <!-- Paper Grain & Vignette Texture Overlays -->
   <div class="paper-grain-overlay"></div>
-  <div class="vignette-overlay"></div>
 
-  <!-- Giant Background Halftone Kanji Columns -->
-  <div class="bg-kanji-wrap">
-    <div class="kanji-col left">映画</div>
-    <div class="kanji-col right">の記憶</div>
+  <div class="app-container">
+    <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+    <!-- Left Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-header">
+        <div class="brand">
+          <div class="brand-title">
+            <img src="/icon-192.png" alt="Logo" style="width:26px; height:26px; border-radius:6px;" />
+            <span>AI 通用资料库</span>
+          </div>
+          <div class="server-badge" id="btnServerStatus" title="点击查看手机扫码连接信息">
+            <span class="pulse-dot"></span>
+            <span id="badgeIp">局域网就绪</span>
+          </div>
+        </div>
+        <div class="search-box">
+          <span class="search-icon">🔍</span>
+          <input type="text" id="searchInput" placeholder="搜索知识库文档与代码..." />
+        </div>
+      </div>
+
+      <div class="sidebar-actions">
+        <button class="btn-sidebar primary" id="btnNewDoc">
+          <span>➕</span> 新建笔记 / 文档
+        </button>
+        <button class="btn-sidebar" id="btnUploadPdf">
+          <span>📄</span> 导入 PDF
+        </button>
+        <button class="btn-sidebar" id="btnUploadImg">
+          <span>📷</span> 上传图片
+        </button>
+      </div>
+
+      <div class="tree-container" id="fileTreeContainer">
+        <!-- Dynamic Tree Content -->
+        <div style="padding: 20px; text-align: center; color: var(--text-dim); font-size: 13px;">
+          加载文件树中...
+        </div>
+      </div>
+
+      <div class="sidebar-footer">
+        <button class="btn-qr" id="btnOpenQrModal">
+          <span>📱</span> 扫码直连
+        </button>
+        <button class="btn-qr" id="btnInstallAppPrompt" style="color: #60a5fa; border-color: rgba(96, 165, 250, 0.4);">
+          <span>📲</span> 安装独立 APP
+        </button>
+        <button class="btn-qr" id="btnOpenAiBridge">
+          <span>🤖</span> AI 桥
+        </button>
+        <button class="btn-qr" id="btnSidebarCheckUpdate" style="color: #34d399; border-color: rgba(52, 211, 153, 0.4);">
+          <span>🔄</span> 检查更新
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <main class="main-area">
+      <!-- Top Action Bar -->
+      <div class="top-bar">
+        <div class="top-bar-brand" id="topBarBrand">
+          <img src="/icon-192.png" alt="Logo" style="width:24px; height:24px; border-radius:6px;" />
+          <span class="brand-text">AI 通用资料库</span>
+        </div>
+
+        <div class="path-breadcrumb" id="breadcrumbArea">
+          <span>知识库</span>
+          <span>/</span>
+          <span class="current" id="currentFileName">INDEX.md</span>
+        </div>
+
+        <div class="top-bar-actions">
+          <span class="save-status-indicator" id="saveIndicator">已是最新</span>
+          <button class="btn-action danger icon-only" id="btnDeleteCurrentDoc" title="删除当前打开的文档" style="display:none; padding:4px 8px; font-size:12px;">
+            <span>🗑️</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Document Subbar (Recent tabs & stats & view mode switcher) -->
+      <div class="doc-subbar" style="display: none;">
+        <div class="recent-tabs-container" id="recentTabsContainer">
+          <!-- Populated by JS -->
+        </div>
+        <div class="doc-subbar-right">
+          <div class="view-mode-toggle-group">
+            <button class="view-btn" data-mode="edit" title="源码编辑模式">仅编辑</button>
+            <button class="view-btn active" data-mode="split" title="左右双栏对照模式">双栏对照</button>
+            <button class="view-btn" data-mode="preview" title="纯净渲染预览模式">仅预览</button>
+          </div>
+          <div class="doc-meta-stats" id="docMetaStats">
+            <span id="statWordCount">📊 0 字</span>
+            <span class="meta-sep">·</span>
+            <span id="statReadTime">⏱️ 1 分钟</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Floating TOC Outline Drawer -->
+      <div class="toc-drawer" id="tocDrawer">
+        <div class="toc-header">
+          <div class="toc-title"><span>📑</span> 文档目录大纲</div>
+          <button class="toc-close-btn" id="btnCloseToc">✕</button>
+        </div>
+        <div class="toc-body" id="tocList">
+          <div class="toc-empty">当前文档暂无标题大纲</div>
+        </div>
+      </div>
+
+      <!-- Editor & Preview Workspace (Hidden by default on initial 3D shelf entry) -->
+      <div class="workspace-container" id="workspaceContainer" style="display: none;">
+        <!-- Editor Pane -->
+        <div class="editor-pane" id="editorPane">
+          <div class="editor-toolbar">
+            <button class="tool-btn" data-cmd="bold" title="粗体 (Ctrl+B)"><b>B</b></button>
+            <button class="tool-btn" data-cmd="italic" title="斜体 (Ctrl+I)"><i>I</i></button>
+            <button class="tool-btn" data-cmd="h1" title="一级标题">H1</button>
+            <button class="tool-btn" data-cmd="h2" title="二级标题">H2</button>
+            <button class="tool-btn" data-cmd="h3" title="三级标题">H3</button>
+            <span class="tool-sep"></span>
+            <button class="tool-btn" data-cmd="quote" title="引用">❝</button>
+            <button class="tool-btn" data-cmd="code" title="行内代码">&lt;/&gt;</button>
+            <button class="tool-btn" data-cmd="codeblock" title="代码块">```</button>
+            <button class="tool-btn" data-cmd="table" title="插入表格">⊞</button>
+            <span class="tool-sep"></span>
+            <button class="tool-btn" data-cmd="link" title="超链接">🔗</button>
+            <button class="tool-btn" data-cmd="image" title="插入图片">🖼️</button>
+            <button class="tool-btn" data-cmd="copy-rel" title="复制该文件相对路径">📋 路径</button>
+          </div>
+          <textarea class="editor-textarea" id="fileEditor" placeholder="在这里开始记录或编辑 Markdown 内容...支持直接粘贴图片或拖拽文件"></textarea>
+        </div>
+
+        <!-- Preview Pane -->
+        <div class="preview-pane" id="previewPane">
+          <div class="markdown-body" id="previewContent">
+            <h2>📚 AI 通用知识库</h2>
+            <p>正在同步加载知识库数据...</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3D Curved Shelf View Container (Leon Vasari Aesthetic - Default Entry) -->
+      <div class="shelf-workspace" id="shelfWorkspace" style="display: block;">
+        <!-- Giant Background Halftone Kanji -->
+        <div class="bg-kanji-wrap">
+          <div class="kanji-col left">知識</div>
+          <div class="kanji-col right">の蓄積</div>
+        </div>
+
+        <!-- 3D Shelf Stage -->
+        <div class="shelf-viewport" id="shelfViewport">
+          <div class="shelf-stage" id="shelfStage"></div>
+        </div>
+
+        <!-- Caption below active cover -->
+        <div class="caption-container">
+          <div class="caption-inner-wrap">
+            <div class="nav-arrows-wrap">
+              <button class="arrow-btn" id="shelfPrevBtn" title="上一个档案 (←)">←</button>
+              <div class="caption-mask">
+                <h1 class="caption-title" id="shelfCapTitle">INDEX.MD</h1>
+              </div>
+              <button class="arrow-btn" id="shelfNextBtn" title="下一个档案 (→)">→</button>
+            </div>
+
+            <div class="caption-mask">
+              <div class="caption-subtitle" id="shelfCapSubtitle">知识库全局总索引 • ARCHIVE ROOT</div>
+            </div>
+
+            <div class="caption-mask">
+              <div class="caption-rule"></div>
+            </div>
+
+            <div class="caption-mask">
+              <div class="caption-meta" id="shelfCapMeta">2026 — MARKDOWN / INDEX ROOT</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom Timeline Ruler -->
+        <div class="timeline-wrapper">
+          <div class="timeline-ruler" id="shelfTimelineRuler">
+            <div class="timeline-track-line"></div>
+            <div class="timeline-ticks-row" id="shelfTimelineTicks"></div>
+            <div class="timeline-gliding-dot" id="shelfTimelineDot">
+              <div class="timeline-floating-tag" id="shelfTimelineYearTag">DOC 01</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Full-Screen Detail Sheet (Expanded out of cover) -->
+      <div class="detail-sheet-overlay" id="detailSheet">
+        <button class="detail-close-btn" id="closeDetailBtn">
+          <span>✕ 返回 [ESC]</span>
+        </button>
+
+        <div class="detail-sheet-inner">
+          <!-- Left Column: Poster with ink bleed -->
+          <div class="detail-poster-col">
+            <div class="poster-bleed-wrapper">
+              <div class="poster-worn-crease"></div>
+              <div class="poster-bleed-img" id="detailPosterArt"></div>
+            </div>
+          </div>
+
+          <!-- Right Column: Specs & Rich Archival Notes -->
+          <div class="detail-info-col">
+            <div class="detail-meta-tag-bar">
+              <span class="archive-status-chip" id="detailCatNum">DOC-01</span>
+              <span id="detailFormat">MARKDOWN ARCHIVE // LOCAL STORE</span>
+              <span style="opacity: 0.4;">•</span>
+              <span id="detailCondition">INDEXED & READY</span>
+            </div>
+
+            <h2 class="detail-film-title" id="detailTitle">DOCUMENT</h2>
+            <div class="detail-film-kanji-sub" id="detailKanji">知识库文档 • AI Universal Archive</div>
+
+            <div class="detail-grid-specs">
+              <div class="spec-item">
+                <span class="spec-label">文档分类 / 目录</span>
+                <span class="spec-val" id="detailFolder">01_Notes_and_Docs</span>
+              </div>
+              <div class="spec-item">
+                <span class="spec-label">文件大小 / 字数</span>
+                <span class="spec-val" id="detailSize">1.2 KB / 320 字</span>
+              </div>
+              <div class="spec-item">
+                <span class="spec-label">最近修改时间</span>
+                <span class="spec-val" id="detailDate">2026-11-20</span>
+              </div>
+            </div>
+
+            <div class="detail-synopsis" id="detailSynopsis"></div>
+
+            <div class="detail-curator-note" id="detailCuratorNote">
+              "知识库档案实时索引，点击下方即可立即进入双栏工作台编辑或打包给 AI 协同。"
+              <div class="curator-sign">— AI 知识库守护引擎</div>
+            </div>
+
+            <div class="detail-actions-row">
+              <button class="btn-action-primary" id="btnOpenInEditor">
+                <span>✏️ 进入编辑器与双栏视图</span>
+              </button>
+              <button class="btn-action-secondary" id="btnTriggerAiFromSheet">
+                <span>🤖 打包发送给 AI</span>
+              </button>
+              <button class="btn-action danger" id="btnDeleteFromSheet" title="永久删除此文档">
+                <span>🗑️ 删除档案</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
   </div>
 
-  <!-- Top Archival Header -->
-  <header class="archive-header">
-    <div class="archive-brand">
-      <span class="brand-pill">LV-ARC</span>
-      <div class="brand-title">
-        <span>Leon Vasari</span>
-        <span style="opacity: 0.4;">/</span>
-        <span class="brand-sub">Curved VHS Archive (1955–1990)</span>
+  <!-- Smart Adaptive Magnifying Dock (Bottom Dock in 3D Shelf ↔ Auto-Hide Left Bar in File View) -->
+  <div id="smartDockWrapper" class="smart-dock-wrapper dock-mode-bottom">
+    <div class="dock-edge-trigger" id="dockEdgeTrigger" title="鼠标移至左侧边缘展开导航栏">
+      <div class="dock-edge-handle"></div>
+    </div>
+    <div id="desktopDock">
+      <div class="dock-bar" id="dockBar">
+        <!-- 1. 3D陈列 ↔ 工作台切换 -->
+        <div class="dock-item" data-action="toggle-view" id="dockItemViewToggle">
+          <div class="dock-icon-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" id="dockViewToggleSvg"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+          </div>
+          <span class="dock-tooltip" id="dockViewToggleTooltip">进入文档工作台</span>
+        </div>
+        <!-- 2. 文件目录 -->
+        <div class="dock-item" data-action="toggle-tree">
+          <div class="dock-icon-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/></svg>
+          </div>
+          <span class="dock-tooltip">文件目录</span>
+        </div>
+        <!-- 3. 全局搜索 -->
+        <div class="dock-item" data-action="toggle-search">
+          <div class="dock-icon-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
+          </div>
+          <span class="dock-tooltip">搜索文档</span>
+        </div>
+        <!-- 4. 新建文档 -->
+        <div class="dock-item" data-action="new-doc">
+          <div class="dock-icon-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/></svg>
+          </div>
+          <span class="dock-tooltip">新建文档</span>
+        </div>
+        <!-- 5. 保存文档 -->
+        <div class="dock-item" data-action="save-file">
+          <div class="dock-icon-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+          </div>
+          <span class="dock-tooltip">保存文档 (Ctrl+S)</span>
+        </div>
+        <!-- 6. 目录大纲 -->
+        <div class="dock-item" data-action="toggle-toc">
+          <div class="dock-icon-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+          </div>
+          <span class="dock-tooltip">文章大纲</span>
+        </div>
+        <!-- 7. 导出分享 -->
+        <div class="dock-item" data-action="export-file">
+          <div class="dock-icon-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 002 2h12a2 2 0 002-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
+          </div>
+          <span class="dock-tooltip">导出与打印</span>
+        </div>
+        <!-- 8. 导入 PDF -->
+        <div class="dock-item" data-action="upload-pdf">
+          <div class="dock-icon-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><text x="7" y="17" font-size="6" fill="currentColor" stroke="none" font-weight="bold">PDF</text></svg>
+          </div>
+          <span class="dock-tooltip">导入 PDF</span>
+        </div>
+        <!-- 9. 上传图片 -->
+        <div class="dock-item" data-action="upload-img">
+          <div class="dock-icon-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+          </div>
+          <span class="dock-tooltip">上传图片</span>
+        </div>
+        <!-- 10. AI 联动桥 -->
+        <div class="dock-item" data-action="ai-bridge">
+          <div class="dock-icon-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="12" rx="2"/><circle cx="9" cy="10" r="1.2"/><circle cx="15" cy="10" r="1.2"/><path d="M9 14h6"/><line x1="8" y1="2" x2="8" y2="4"/><line x1="16" y1="2" x2="16" y2="4"/><path d="M6 16v3a1 1 0 001 1h10a1 1 0 001-1v-3"/></svg>
+          </div>
+          <span class="dock-tooltip">AI 联动桥</span>
+        </div>
+        <!-- 11. 手机扫码 -->
+        <div class="dock-item" data-action="open-qr">
+          <div class="dock-icon-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="3" height="3"/><line x1="21" y1="14" x2="21" y2="17"/><line x1="17" y1="21" x2="21" y2="21"/></svg>
+          </div>
+          <span class="dock-tooltip">扫码直连</span>
+        </div>
+        <!-- 12. 安装 APP -->
+        <div class="dock-item" data-action="install-app">
+          <div class="dock-icon-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="2"/><line x1="12" y1="10" x2="12" y2="16"/><polyline points="9 13 12 16 15 13"/></svg>
+          </div>
+          <span class="dock-tooltip">安装 APP</span>
+        </div>
+        <!-- 13. 检查更新 -->
+        <div class="dock-item" data-action="check-update">
+          <div class="dock-icon-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0114.85-3.36L23 10"/><path d="M20.49 15a9 9 0 01-14.85 3.36L1 14"/></svg>
+          </div>
+          <span class="dock-tooltip">检查更新</span>
+        </div>
+        <!-- 14. 切换主题 -->
+        <div class="dock-item" data-action="toggle-theme">
+          <div class="dock-icon-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
+          </div>
+          <span class="dock-tooltip">深浅主题</span>
+        </div>
+        <!-- 15. 系统设置 -->
+        <div class="dock-item" data-action="open-settings">
+          <div class="dock-icon-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-2 2 2 2 0 01-2-2v-.09A1.65 1.65 0 0010 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 01-2-2 2 2 0 012-2h.09A1.65 1.65 0 004.6 10a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06a1.65 1.65 0 001.82.33H10a1.65 1.65 0 001-1.51V3a2 2 0 012-2 2 2 0 012 2v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 0 2 2 0 010 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V10a1.65 1.65 0 001.51 1H21a2 2 0 012 2 2 2 0 01-2 2h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
+          </div>
+          <span class="dock-tooltip">服务设置</span>
+        </div>
       </div>
     </div>
-    <div class="archive-meta-right">
-      <span>TAPE RESTORATION LAB // TOKYO</span>
-      <button class="sound-toggle-btn" id="soundToggle" title="Toggle mechanical tape sound effects">
-        <span class="sound-indicator" id="soundDot"></span>
-        <span id="soundText">SOUND ON</span>
-      </button>
-    </div>
-  </header>
+  </div>
 
-  <!-- 3D Curved Shelf Viewport -->
-  <main class="shelf-viewport" id="shelfViewport">
-    <div class="shelf-stage" id="shelfStage">
-      <!-- 23 Tape boxes dynamically created here -->
+  <!-- Floating Dock File Tree Panel -->
+  <div id="dockTreePanel" class="dock-floating-panel" style="display:none;">
+    <div class="dock-panel-header">
+      <span class="dock-panel-title">📁 文件目录</span>
+      <button class="dock-panel-close" data-close-panel="dockTreePanel">&times;</button>
     </div>
-  </main>
+    <div class="dock-panel-search">
+      <input type="text" id="dockTreeSearch" placeholder="搜索文件..." />
+    </div>
+    <div class="dock-panel-body" id="dockTreeBody">
+      <!-- Tree content cloned from sidebar -->
+    </div>
+  </div>
 
-  <!-- Caption & Metadata (Positioned below the active cover) -->
-  <div class="caption-container">
-    <div class="caption-inner-wrap">
-      <div class="nav-arrows-wrap">
-        <button class="arrow-btn" id="prevBtn" title="Previous Tape (←)">←</button>
+  <!-- Floating Dock Search Panel -->
+  <div id="dockSearchPanel" class="dock-floating-panel dock-search-panel" style="display:none;">
+    <div class="dock-panel-header">
+      <span class="dock-panel-title">🔍 搜索文档</span>
+      <button class="dock-panel-close" data-close-panel="dockSearchPanel">&times;</button>
+    </div>
+    <div class="dock-panel-search">
+      <input type="text" id="dockSearchInput" placeholder="搜索知识库文档与代码..." />
+    </div>
+    <div class="dock-panel-body" id="dockSearchResults">
+      <div style="padding:20px;text-align:center;color:var(--text-dim);font-size:13px;">输入关键词搜索...</div>
+    </div>
+  </div>
+
+  <!-- Mobile Bottom Navigation -->
+  <nav class="mobile-nav">
+    <div class="mobile-nav-item" id="mNavTree">
+      <span class="mobile-nav-icon">📁</span>
+      <span>目录</span>
+    </div>
+    <div class="mobile-nav-item" id="mNavEdit">
+      <span class="mobile-nav-icon">✏️</span>
+      <span>编辑</span>
+    </div>
+    <div class="mobile-nav-item active" id="mNavPreview">
+      <span class="mobile-nav-icon">👁️</span>
+      <span>预览</span>
+    </div>
+    <div class="mobile-nav-item" id="mNavShelf">
+      <span class="mobile-nav-icon">📼</span>
+      <span>3D陈列</span>
+    </div>
+    <div class="mobile-nav-item" id="mNavAi">
+      <span class="mobile-nav-icon">🤖</span>
+      <span>AI 桥</span>
+    </div>
+    <div class="mobile-nav-item" id="mNavSetting">
+      <span class="mobile-nav-icon">⚙️</span>
+      <span>设置</span>
+    </div>
+  </nav>
+
+  <!-- Modals -->
+
+  <!-- 1. AI 协作桥弹窗 (AI Bridge) -->
+  <div class="modal-overlay" id="aiBridgeModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title">
+          <span>🤖</span> 全 AI 联动工作台
+        </div>
+        <button class="modal-close" data-close="aiBridgeModal">✕</button>
+      </div>
+      <div class="modal-tabs">
+        <div class="modal-tab active" data-tab="tabPackage">📦 一键打包 Context 给 AI</div>
+        <div class="modal-tab" data-tab="tabWriteback">📥 AI 回写与草稿入库</div>
+      </div>
+      <div class="modal-body">
+        <!-- Tab 1: 打包 Context -->
+        <div id="tabPackageContent">
+          <div class="form-group">
+            <label>当前待打包参考文档：</label>
+            <input type="text" id="aiTargetDocs" readonly />
+          </div>
+          <div class="form-group">
+            <label>想要 AI 帮你执行的提示词指令（可选）：</label>
+            <div class="prompt-chips-wrapper" id="aiPromptChipsWrapper">
+              <!-- Dynamically populated via KnowledgeApi.getAiPrompts() -->
+            </div>
+            <textarea id="aiPromptCustom" placeholder="例如：请按照写作规范，帮我重写上述周报并精简字数...（可直接点击上方预设指令）"></textarea>
+          </div>
+          <p style="font-size: 12px; color: var(--text-dim); line-height: 1.5;">
+            💡 系统会自动将《AGENTS.md》协作门规 + 当前选中文档 + 您的指令拼接封装，点击下方按钮一键复制后，可直接粘贴进 <b>DeepSeek / 豆包 / Gemini / ChatGPT / VS Code</b> 中。
+          </p>
+        </div>
+
+        <!-- Tab 2: 回写解析与草稿入库 -->
+        <div id="tabWritebackContent" style="display: none;">
+          <div class="form-group">
+            <label>粘贴 AI 回复的完整内容：</label>
+            <textarea id="aiResponseText" style="min-height: 140px;" placeholder="直接将外部 AI 助手的回答粘贴到此处..."></textarea>
+          </div>
+          <div class="form-group">
+            <label>草稿标题 / 备注（可选）：</label>
+            <input type="text" id="aiDraftTitle" placeholder="如：系统架构优化方案_初稿" />
+          </div>
+          <div class="form-group">
+            <label>使用的 AI 模型（用于记录审计日志）：</label>
+            <input type="text" id="aiModelName" value="DeepSeek" placeholder="如：DeepSeek, 豆包, Gemini" />
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer" id="aiBridgeFooter">
+        <button class="btn-action" data-close="aiBridgeModal">取消</button>
+        <button class="btn-action primary" id="btnCopyAiContext">📋 一键复制完整 Context</button>
+        <button class="btn-action primary" id="btnSaveAiDraft" style="display: none;">📥 存入 AI 草稿箱 (99_AI_Inbox)</button>
+        <button class="btn-action" id="btnOverwriteCurrent" style="display: none;">⚡ 覆盖当前打开文档</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. 新建文档弹窗 -->
+  <div class="modal-overlay" id="newDocModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title">
+          <span>➕</span> 新建知识库文档
+        </div>
+        <button class="modal-close" data-close="newDocModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label>归属目录：</label>
+          <select id="newDocFolder">
+            <!-- Dynamically populated via KnowledgeApi.getFolderOptions() -->
+            <option value="01_Notes_and_Docs/projects">01_Notes_and_Docs/projects (项目笔记)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>文件名 (需含 .md 后缀)：</label>
+          <input type="text" id="newDocFilename" placeholder="my_new_note.md" />
+        </div>
+        <div class="form-group">
+          <label>文档简介 / 摘要说明（展示在 3D 陈列与卡片中）：</label>
+          <input type="text" id="newDocDesc" placeholder="简要描述文档核心内容与用途..." />
+        </div>
+        <div class="form-group">
+          <label>初始正文内容（可选）：</label>
+          <textarea id="newDocContent" style="min-height: 80px;" placeholder="可在创建时直接写入初始 Markdown 内容，或创建后在双栏工作台编辑..."></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-action" data-close="newDocModal">取消</button>
+        <button class="btn-action primary" id="btnConfirmCreateDoc">创建并打开</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. 上传图片弹窗 -->
+  <div class="modal-overlay" id="uploadImgModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title">
+          <span>📷</span> 上传图片至素材库
+        </div>
+        <button class="modal-close" data-close="uploadImgModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label>选择图片文件（手机端支持直接拍照）：</label>
+          <input type="file" id="imageFileInput" accept="image/*" />
+        </div>
+        <div class="form-group">
+          <label>图片描述 / 用途（自动登记至 image_catalog.md）：</label>
+          <input type="text" id="imageDescInput" placeholder="例如：系统网络拓扑架构图" />
+        </div>
+        <div class="form-group">
+          <label>标签（逗号隔开，供纯文本 AI 搜索）：</label>
+          <input type="text" id="imageTagsInput" placeholder="架构, 网络, 拓扑" />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-action" data-close="uploadImgModal">取消</button>
+        <button class="btn-action primary" id="btnConfirmUploadImg">上传并插入文档</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. 导入 PDF 弹窗 -->
+  <div class="modal-overlay" id="uploadPdfModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title">
+          <span>📄</span> 导入 PDF 并自动提取为 Markdown
+        </div>
+        <button class="modal-close" data-close="uploadPdfModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label>选择 PDF 文件：</label>
+          <input type="file" id="pdfFileInput" accept="application/pdf" />
+        </div>
+        <p style="font-size: 13px; color: var(--text-muted); line-height: 1.6;">
+          ⚡ <b>内置自动化</b>：上传后，系统会自动保存原始 PDF 至 <code>04_PDF_and_References/raw_pdfs/</code>，并在 <code>parsed_md/</code> 自动生成同名纯文本 Markdown 文件，所有 AI 助手均可直接检索和编辑！
+        </p>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-action" data-close="uploadPdfModal">取消</button>
+        <button class="btn-action primary" id="btnConfirmUploadPdf">开始导入与提取</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5. 手机扫码直连弹窗 -->
+  <div class="modal-overlay" id="qrModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title">
+          <span>📱</span> 手机局域网扫码直连
+        </div>
+        <button class="modal-close" data-close="qrModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="qr-container">
+          <div class="qr-image-wrapper">
+            <img id="qrCodeImg" alt="扫码访问" />
+          </div>
+          <div style="font-size: 13px; color: var(--text-muted);">
+            手机与电脑连接同一 Wi-Fi 或热点，直接用手机相机扫码：
+          </div>
+          <div class="qr-link-copy" id="qrCopyLink">
+            <span id="qrUrlText">http://...</span>
+            <span style="font-size: 12px; color: var(--primary);">📋 点击复制</span>
+          </div>
+          <div style="font-size: 12px; color: var(--text-dim); text-align: left; line-height: 1.6; background: rgba(0,0,0,0.2); padding: 12px; border-radius: 8px;">
+            💡 <b>手机端独立 APP 使用指南</b>：<br>
+            扫码打开后，在手机浏览器选择 <b>“添加到主屏幕”</b> 或 <b>“安装应用”</b>，即可生成手机桌面 APP 独立图标，无地址栏，完全全屏独立运行！
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-action primary" data-close="qrModal">我知道了</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 6. 独立 APP 安装指南弹窗 -->
+  <div class="modal-overlay" id="installGuideModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title">
+          <span>📲</span> 安装为手机独立 APP
+        </div>
+        <button class="modal-close" data-close="installGuideModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div style="display:flex; align-items:center; gap:16px; background: rgba(37,99,235,0.1); border:1px solid rgba(37,99,235,0.3); padding:14px; border-radius:10px;">
+          <img src="/icon-192.png" style="width:48px; height:48px; border-radius:10px;" />
+          <div>
+            <div style="font-weight:600; font-size:15px; color:#fff;">AI 通用知识库</div>
+            <div style="font-size:12px; color:var(--text-muted); margin-top:2px;">原生全屏体验 · 独立后台任务 · 秒级离线响应</div>
+          </div>
+        </div>
+
+        <button class="btn-action primary" id="btnNativeInstallTrigger" style="width:100%; justify-content:center; padding:12px; font-size:14px; margin-top:8px;">
+          🚀 点击立即一键安装到手机
+        </button>
+
+        <div style="margin-top:10px; font-size:13px; color:var(--text-muted); line-height:1.7;">
+          <b>若未弹出自动安装提示，请根据手机系统手动添加：</b>
+          <ul style="padding-left:20px; margin-top:6px; font-size:12px; color:var(--text-dim);">
+            <li><b>小米 / Android 手机</b>：点击浏览器右上角或底部菜单 <b>「⋮」或「更多」</b> ➔ 点击 <b>「安装应用」</b> 或 <b>「添加到桌面」</b>。</li>
+            <li><b>苹果 iOS 手机</b>：点击 Safari 底部居中的 <b>「分享」图标 (向上箭头)</b> ➔ 下拉选择 <b>「添加到主屏幕」</b> ➔ 点击右上角添加。</li>
+          </ul>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-action primary" data-close="installGuideModal">好的</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 7. 存储源与连接设置弹窗 -->
+  <div class="modal-overlay" id="serverConfigModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title">
+          <span>⚙️</span> 存储源与网络设置
+        </div>
+        <button class="modal-close" data-close="serverConfigModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <!-- 存储驱动 1: 纯网页 / 本地文件夹直连 (零后端模式) -->
+        <div class="storage-mode-section" style="margin-bottom: 16px; padding: 14px; background: rgba(96, 165, 250, 0.08); border-radius: 10px; border: 1px solid rgba(96, 165, 250, 0.25);">
+          <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom: 8px;">
+            <div style="font-size: 14px; font-weight: 700; color: #fff; display: flex; align-items: center; gap: 6px;">
+              <span>📁</span> 本地文件夹直连 (零后端模式)
+            </div>
+            <span id="fsaStatusBadge" style="font-size: 11px; padding: 2px 8px; border-radius: 12px; background: rgba(255,255,255,0.1); color: var(--text-dim);">未连接</span>
+          </div>
+          <p style="font-size: 12px; color: var(--text-muted); line-height: 1.5; margin-bottom: 10px;">
+            基于浏览器原生 <b>File System Access API</b>，直接授权读写本地 <code>knowledge_base</code> 目录。<b>无需启动任何 Node.js 命令行或后端服务</b>，纯静态网页即可秒级全权管理、双栏编辑与 3D 陈列本地所有文档！
+          </p>
+          <div style="display:flex; gap: 8px; flex-wrap: wrap;">
+            <button class="btn-action primary" id="btnPickFsaDirectory" style="font-size: 12px; padding: 6px 14px;">
+              <span>📂 授权/选择本地知识库文件夹</span>
+            </button>
+            <button class="btn-action danger" id="btnDisconnectFsa" style="font-size: 12px; padding: 6px 12px; display: none;">
+              <span>断开直连</span>
+            </button>
+          </div>
+          <div id="fsaCurrentPathInfo" style="margin-top: 8px; font-size: 11px; color: #60a5fa; display: none;"></div>
+        </div>
+
+        <!-- 存储驱动 2: 局域网服务模式 (Node.js 后端) -->
+        <div class="storage-mode-section" style="padding: 14px; background: rgba(255, 255, 255, 0.03); border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.08);">
+          <div style="font-size: 14px; font-weight: 700; color: #fff; display: flex; align-items: center; gap: 6px; margin-bottom: 8px;">
+            <span>🌐</span> Node.js 服务模式 (局域网跨端同步)
+          </div>
+          <div class="form-group" style="margin-bottom: 8px;">
+            <label style="font-size: 12px;">服务器地址 (IP 与端口)：</label>
+            <input type="text" id="serverUrlInput" placeholder="http://172.17.195.129:3000" />
+          </div>
+          <div id="serverConnTestResult" style="font-size: 12px; margin-top: 4px;"></div>
+        </div>
         
-        <div class="caption-mask">
-          <h1 class="caption-title" id="capTitle">TOKYO DRIFTER</h1>
-        </div>
-
-        <button class="arrow-btn" id="nextBtn" title="Next Tape (→)">→</button>
-      </div>
-
-      <div class="caption-mask">
-        <div class="caption-subtitle" id="capSubtitle">東京流れ者 (Tōkyō nagaremono)</div>
-      </div>
-
-      <div class="caption-mask">
-        <div class="caption-rule" id="capRule"></div>
-      </div>
-
-      <div class="caption-mask">
-        <div class="caption-meta" id="capMeta">1966 — POP-ART / YAKUZA NOIR</div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Bottom 1955–1990 Timeline Ruler -->
-  <div class="timeline-wrapper">
-    <div class="timeline-ruler" id="timelineRuler">
-      <div class="timeline-track-line"></div>
-      <div class="timeline-ticks-row" id="timelineTicks">
-        <!-- Ticks generated dynamically via JS -->
-      </div>
-      <div class="timeline-gliding-dot" id="timelineDot">
-        <div class="timeline-floating-tag" id="timelineYearTag">1966</div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Full-Screen Detail Sheet (Expanded out of cover) -->
-  <div class="detail-sheet-overlay" id="detailSheet">
-    <button class="detail-close-btn" id="closeDetailBtn">
-      <span>✕ CLOSE [ESC]</span>
-    </button>
-
-    <div class="detail-sheet-inner">
-      <!-- Left Column: Poster with ink bleed -->
-      <div class="detail-poster-col">
-        <div class="poster-bleed-wrapper">
-          <div class="poster-worn-crease"></div>
-          <div class="poster-bleed-img" id="detailPosterArt">
-            <!-- Dynamic SVG Poster artwork -->
+        <!-- 版本与更新状态 -->
+        <div style="margin-top: 14px; padding: 12px; background: rgba(255,255,255,0.05); border-radius: 8px; border: 1px solid rgba(255,255,255,0.1); display: flex; align-items: center; justify-content: space-between;">
+          <div>
+            <div style="font-size: 13px; font-weight: 600; color: #fff;">客户端版本: <span id="appCurrentVersionBadge" style="color: #60a5fa;">v1.2.0</span></div>
+            <div style="font-size: 11px; color: var(--text-dim); margin-top: 3px;" id="updateCheckStatusText">支持电脑/手机全自动检测更新</div>
           </div>
-        </div>
-      </div>
-
-      <!-- Right Column: Specs & Rich Archival Notes -->
-      <div class="detail-info-col">
-        <div class="detail-meta-tag-bar">
-          <span class="archive-status-chip" id="detailCatNum">LV-1966-06</span>
-          <span id="detailFormat">NTSC VHS / SP MODE / HI-FI STEREO</span>
-          <span style="opacity: 0.4;">•</span>
-          <span id="detailCondition">MAGNETIC GRADE A+</span>
-        </div>
-
-        <h2 class="detail-film-title" id="detailTitle">TOKYO DRIFTER</h2>
-        <div class="detail-film-kanji-sub" id="detailKanji">東京流れ者 • Seijun Suzuki</div>
-
-        <div class="detail-grid-specs">
-          <div class="spec-item">
-            <span class="spec-label">Director</span>
-            <span class="spec-val" id="detailDirector">Seijun Suzuki</span>
-          </div>
-          <div class="spec-item">
-            <span class="spec-label">Year / Runtime</span>
-            <span class="spec-val" id="detailYearTime">1966 / 82 MIN</span>
-          </div>
-          <div class="spec-item">
-            <span class="spec-label">Studio / Archive</span>
-            <span class="spec-val" id="detailStudio">Nikkatsu Studios</span>
-          </div>
-        </div>
-
-        <div class="detail-synopsis" id="detailSynopsis">
-          Tetsuya Hondo, nicknamed the "Phoenix," wanders a neon-drenched Tokyo in a striking powder-blue suit. When his gang disbands, old underworld rivalries erupt into an operatic, surreal pop-art shootout that shattered traditional noir cinema forever.
-        </div>
-
-        <div class="detail-curator-note" id="detailCuratorNote">
-          "A foundational pillar of Japanese radical modernism. The vivid yellow rooms and monochromatic nightclub sequences remain unmatched in chromatic boldness. Tape preserved from original 1983 Nikkatsu Home Video release."
-          <div class="curator-sign">— Leon Vasari, Master Archivist</div>
-        </div>
-
-        <div class="detail-actions-row">
-          <button class="btn-action-primary" id="btnInspectTapeSound">
-            <span>▶ PLAY TAPE EXTRACT</span>
-          </button>
-          <button class="btn-action-secondary" id="btnNextDetail">
-            NEXT TAPE →
+          <button class="btn-action" id="btnManualCheckUpdate" style="padding: 6px 12px; font-size: 12px;">
+            <span>🔄</span> 立即检查
           </button>
         </div>
+
+        <div style="margin-top: 12px; font-size: 12px; color: var(--text-dim); line-height: 1.6; background: rgba(0,0,0,0.2); padding: 12px; border-radius: 8px;">
+          💡 <b>如何连接？</b><br>
+          1. 确保手机与电脑连接<b>同一 Wi-Fi</b> 或<b>电脑开启的移动热点</b>。<br>
+          2. 输入电脑上显示的 IP，例如：<code>http://172.17.195.129:3000</code>。<br>
+          3. 点击“测试并保存”，成功后即可在手机上查看和编辑所有笔记！
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-action" data-close="serverConfigModal">关闭</button>
+        <button class="btn-action primary" id="btnSaveServerConfig">测试并保存连接</button>
       </div>
     </div>
   </div>
 
-  <!-- ========================================================
-       Vanilla JavaScript Logic
-       ======================================================== -->
-  <script>
-    /* ========================================================
-       1. Film Archive Data (23 Curated Films, 1957–1990)
-       ======================================================== */
-    const ARCHIVE = [
-      {
-        id: 0,
-        year: 1957,
-        title: "Throne of Blood",
-        jpTitle: "蜘蛛巣城",
-        romaji: "Kumonosu-jō",
-        director: "Akira Kurosawa",
-        studio: "Toho Studios",
-        genres: "JIDAIGEKI / NOH TRAGEDY",
-        duration: "110 MIN",
-        cat: "LV-1957-01",
-        color: "#2C2926",
-        accent: "#C0392B",
-        synopsis: "In a foggy samurai wasteland, warrior Washizu is tempted by a forest spirit prophesying his ascendancy to spider-web castle. A monumental transposition of Macbeth through the austere ritualism of Noh theater.",
-        note: "Transferred from master 1-inch tape stock. The climax of live arrows whistling toward Mifune is cinema at its most perilous and visceral.",
-        palette: ["#1A1816", "#8A1C14", "#D5CEBF"]
-      },
-      {
-        id: 1,
-        year: 1960,
-        title: "Cruel Story of Youth",
-        jpTitle: "青春残酷物語",
-        romaji: "Seishun Zankoku Monogatari",
-        director: "Nagisa Ōshima",
-        studio: "Shochiku",
-        genres: "JAPANESE NEW WAVE / YOUTH",
-        duration: "96 MIN",
-        cat: "LV-1960-02",
-        color: "#781D1D",
-        accent: "#F39C12",
-        synopsis: "Two alienated young rebels extort wealthy drivers across neon-lit Tokyo in a nihilistic spiral of raw sexual desire and existential rebellion that announced the birth of Japan's cinematic New Wave.",
-        note: "First commercial widescreen color release from Shochiku's Nouvelle Vague era. Vibrant reds cut through gritty asphalt tones.",
-        palette: ["#4A0E0E", "#D35400", "#F5EEF8"]
-      },
-      {
-        id: 2,
-        year: 1962,
-        title: "Harakiri",
-        jpTitle: "切腹",
-        romaji: "Seppuku",
-        director: "Masaki Kobayashi",
-        studio: "Shochiku",
-        genres: "JIDAIGEKI / ANTI-FEUDAL",
-        duration: "133 MIN",
-        cat: "LV-1962-03",
-        color: "#1F1F1F",
-        accent: "#922B21",
-        synopsis: "An aging rōnin arrives at the gate of the Iyi clan requesting permission to commit ritual suicide on their courtyard, setting in motion an unsparing deconstruction of feudal hypocrisy and bushido.",
-        note: "Tatsuya Nakadai's commanding performance is matched by Toru Takemitsu's piercing biwa score. Masterful geometric composition.",
-        palette: ["#141414", "#7B241C", "#E5E7E9"]
-      },
-      {
-        id: 3,
-        year: 1964,
-        title: "Woman in the Dunes",
-        jpTitle: "砂の女",
-        romaji: "Suna no Onna",
-        director: "Hiroshi Teshigahara",
-        studio: "Toho / Teshigahara Prod",
-        genres: "AVANT-GARDE / EXISTENTIAL",
-        duration: "127 MIN",
-        cat: "LV-1964-04",
-        color: "#8D7336",
-        accent: "#2C3E50",
-        synopsis: "An entomologist on an expedition is trapped by villagers in an inescapable sand pit with a solitary widow, forced to shovel the relentless cascading grains to survive each night.",
-        note: "Adapted from Kobo Abe's masterpiece. The macro photography of sand cascading over skin remains an extraordinary sensory feat.",
-        palette: ["#5D4037", "#C59B27", "#F7F9F9"]
-      },
-      {
-        id: 4,
-        year: 1964,
-        title: "Pale Flower",
-        jpTitle: "乾いた花",
-        romaji: "Kawaita hana",
-        director: "Masahiro Shinoda",
-        studio: "Shochiku",
-        genres: "FILM NOIR / HARD-BOILED",
-        duration: "96 MIN",
-        cat: "LV-1964-05",
-        color: "#1B2631",
-        accent: "#16A085",
-        synopsis: "Freshly released from prison, hardened gangster Muraki falls into the orbit of a mysterious young woman with a reckless appetite for high-stakes illegal gambling and fatal thrills.",
-        note: "One of the most stylish yakuza films ever filmed. The rhythmic snapping of the hanafuda cards serves as the film's beating heart.",
-        palette: ["#0E1620", "#117A65", "#EAECEE"]
-      },
-      {
-        id: 5,
-        year: 1966,
-        title: "Tokyo Drifter",
-        jpTitle: "東京流れ者",
-        romaji: "Tōkyō nagaremono",
-        director: "Seijun Suzuki",
-        studio: "Nikkatsu Studios",
-        genres: "POP-ART / YAKUZA NOIR",
-        duration: "82 MIN",
-        cat: "LV-1966-06",
-        color: "#1F3FB0",
-        accent: "#F1C40F",
-        synopsis: "Tetsuya Hondo wanders through a hyper-saturated, surreal Tokyo in a powder-blue suit. When his gang disbands, rival factions hunt him across snowy trainyards and pop-art nightclubs.",
-        note: "The signature jewel of the Vasari archive. Suzuki was fired by Nikkatsu for making films that 'made no sense and made no money'—which made it immortal.",
-        palette: ["#132B82", "#E67E22", "#FDFEFE"]
-      },
-      {
-        id: 6,
-        year: 1966,
-        title: "The Face of Another",
-        jpTitle: "他人の顔",
-        romaji: "Tanin no kao",
-        director: "Hiroshi Teshigahara",
-        studio: "Tokyo Eiga / Toho",
-        genres: "SCI-FI / PSYCHOLOGICAL",
-        duration: "124 MIN",
-        cat: "LV-1966-07",
-        color: "#34495E",
-        accent: "#16A085",
-        synopsis: "After an industrial accident disfigures his face, a businessman is fitted with a lifelike prosthetic mask that gradually begins to warp his morality and psychological identity.",
-        note: "A chilling probe into identity and modern alienation. The clinical glass laboratory set created by Arata Isozaki is historic.",
-        palette: ["#1C2833", "#566573", "#D5D8DC"]
-      },
-      {
-        id: 7,
-        year: 1967,
-        title: "Branded to Kill",
-        jpTitle: "殺しの烙印",
-        romaji: "Koroshi no rakuin",
-        director: "Seijun Suzuki",
-        studio: "Nikkatsu Studios",
-        genres: "SURREALIST NOIR / CULT",
-        duration: "91 MIN",
-        cat: "LV-1967-08",
-        color: "#3B2144",
-        accent: "#E74C3C",
-        synopsis: "The underworld's No. 3 hitman—obsessed with the scent of boiling rice—botches an assassination when a butterfly lands on his rifle scope, making him the hunted prey of the phantom No. 1.",
-        note: "A hallucination of jazz, butterfly corpses, and erotic decay. Preserved in its original Nikkatsu Video cassette jacket.",
-        palette: ["#23122B", "#9B59B6", "#FADBD8"]
-      },
-      {
-        id: 8,
-        year: 1969,
-        title: "Funeral Parade of Roses",
-        jpTitle: "薔薇の葬列",
-        romaji: "Bara no Sōretsu",
-        director: "Toshio Matsumoto",
-        studio: "ATG (Art Theatre Guild)",
-        genres: "AVANT-GARDE / QUEER CINEMA",
-        duration: "107 MIN",
-        cat: "LV-1969-09",
-        color: "#641E16",
-        accent: "#FADBD8",
-        synopsis: "A fearless, kaleidoscopic plunge into the trans counterculture of late-1960s Shinjuku, re-imagining the Oedipus myth through jump cuts, interviews, and pop-art shockwaves.",
-        note: "A direct inspiration for Stanley Kubrick's A Clockwork Orange. Matsumoto's formal daring remains incendiary.",
-        palette: ["#49140E", "#C0392B", "#F5EEF8"]
-      },
-      {
-        id: 9,
-        year: 1971,
-        title: "Silence",
-        jpTitle: "沈黙",
-        romaji: "Chinmoku",
-        director: "Masahiro Shinoda",
-        studio: "ATG / Hyogensha",
-        genres: "HISTORICAL / THEOLOGICAL",
-        duration: "129 MIN",
-        cat: "LV-1971-10",
-        color: "#196F3D",
-        accent: "#F39C12",
-        synopsis: "Portuguese Jesuit missionaries secretly land in 17th-century feudal Japan to investigate rumors of apostasy among their flock during fierce Tokugawa persecution of Christians.",
-        note: "Scripted in collaboration with novelist Shūsaku Endō. Cinematography by Kazuo Miyagawa captures the desolate coastal cliffs.",
-        palette: ["#0E3E21", "#52BE80", "#EAEDED"]
-      },
-      {
-        id: 10,
-        year: 1972,
-        title: "Lone Wolf and Cub: Sword of Vengeance",
-        jpTitle: "子連れ狼",
-        romaji: "Kozure Ōkami",
-        director: "Kenji Misumi",
-        studio: "Toho / Katsu Prod",
-        genres: "CHANBARA / ACTION CULT",
-        duration: "83 MIN",
-        cat: "LV-1972-11",
-        color: "#7B241C",
-        accent: "#F39C12",
-        synopsis: "Disgraced Shogunate executioner Ogami Ittō traverses Japan pushing his infant son Daigoro in a weaponized pram, cutting down assassins for hire on the demon road to Meifumadō.",
-        note: "The benchmark of cinematic kineticism. The rhythmic clack of the bamboo wheels and crimson spraying geysers defined 1970s exploitation.",
-        palette: ["#4C110B", "#B03A2E", "#F9EBEA"]
-      },
-      {
-        id: 11,
-        year: 1973,
-        title: "Battles Without Honor and Humanity",
-        jpTitle: "仁義なき戦い",
-        romaji: "Jingi Naki Tatakai",
-        director: "Kinji Fukasaku",
-        studio: "Toei Company",
-        genres: "JITSUROKU YAKUZA / DOCUDRAMA",
-        duration: "99 MIN",
-        cat: "LV-1973-12",
-        color: "#212F3D",
-        accent: "#C0392B",
-        synopsis: "In the rubbled ruins of post-war Hiroshima, desperate veterans transform into savage mobsters in a chaotic, handheld docudrama that destroyed the romantic myth of chivalric yakuza.",
-        note: "Fukasaku's handheld zoom camerawork created a completely new cinematic vernacular for street violence.",
-        palette: ["#17202A", "#85929E", "#E74C3C"]
-      },
-      {
-        id: 12,
-        year: 1974,
-        title: "The Castle of Sand",
-        jpTitle: "砂の器",
-        romaji: "Suna no Utsuwa",
-        director: "Yoshitarō Nomura",
-        studio: "Shochiku",
-        genres: "POLICE PROCEDURAL / NOIR",
-        duration: "143 MIN",
-        cat: "LV-1974-13",
-        color: "#6E2C00",
-        accent: "#F8C471",
-        synopsis: "A bludgeoned corpse in Tokyo rail yards leads two dedicated detectives across country train lines into the tragic childhood past of an ascendant piano virtuoso.",
-        note: "The climatic 40-minute orchestral concert intercut with the traveling father-son journey across snowy rural Japan is sublime melodrama.",
-        palette: ["#431B00", "#A04000", "#EDBB99"]
-      },
-      {
-        id: 13,
-        year: 1977,
-        title: "House",
-        jpTitle: "ハウス",
-        romaji: "Hausu",
-        director: "Nobuhiko Obayashi",
-        studio: "Toho Company",
-        genres: "PSYCHEDELIC / POP HORROR",
-        duration: "88 MIN",
-        cat: "LV-1977-14",
-        color: "#881B57",
-        accent: "#58D68D",
-        synopsis: "Seven high school girls travel to a secluded country mansion belonging to an eccentric aunt, where demonic pianos, ravenous mirrors, and a ghostly white cat consume them one by one.",
-        note: "A kaleidoscopic carnival conceived with the surreal logic of Obayashi's 11-year-old daughter. Cult video royalty.",
-        palette: ["#510B32", "#E91E63", "#D1F2EB"]
-      },
-      {
-        id: 14,
-        year: 1979,
-        title: "The Man Who Stole the Sun",
-        jpTitle: "太陽を盗んだ男",
-        romaji: "Taiyō o Nusunda Otoko",
-        director: "Kazuhiko Hasegawa",
-        studio: "Kitty Film / Toho",
-        genres: "ATOMIC SATIRE / ACTION",
-        duration: "147 MIN",
-        cat: "LV-1979-15",
-        color: "#7D6608",
-        accent: "#E74C3C",
-        synopsis: "An eccentric high-school science teacher builds an atomic bomb in his apartment, using it to extort the Tokyo police into broadcasting uncut baseball games and bringing the Rolling Stones to Japan.",
-        note: "Starring pop idol Kenji Sawada. The ultimate late-70s nihilistic riot through Tokyo's crowded skyscraper rooftops.",
-        palette: ["#4A3B04", "#B7950B", "#FADBD8"]
-      },
-      {
-        id: 15,
-        year: 1980,
-        title: "Kagemusha",
-        jpTitle: "影武者",
-        romaji: "Kagemusha",
-        director: "Akira Kurosawa",
-        studio: "Toho / 20th Century Fox",
-        genres: "SAMURAI EPIC / IDENTITY",
-        duration: "162 MIN",
-        cat: "LV-1980-16",
-        color: "#4A235A",
-        accent: "#F39C12",
-        synopsis: "When a powerful warlord is fatally wounded, a petty thief is pardoned to serve as his double to deter clan enemies, gradually becoming swallowed by the majesty of the phantom mantle.",
-        note: "Palme d'Or winner. Kurosawa painted hundreds of full-color storyboards to manifest his vivid nightmare vision of 16th-century warfare.",
-        palette: ["#2B1435", "#8E44AD", "#FAD7A0"]
-      },
-      {
-        id: 16,
-        year: 1982,
-        title: "Burst City",
-        jpTitle: "爆裂都市",
-        romaji: "Bakuretsu Toshi",
-        director: "Gakuryū (Sogo) Ishii",
-        studio: "Toei Central Film",
-        genres: "PUNK ROCK / INDUSTRIAL",
-        duration: "115 MIN",
-        cat: "LV-1982-17",
-        color: "#4A148C",
-        accent: "#00E676",
-        synopsis: "In a lawless industrial Tokyo wasteland, underground punk bands, mutant biker gangs, and riot police collide in a frenzied, kinetic rock-and-roll mutiny against nuclear development.",
-        note: "Starring real Japanese punk bands The Roosters and The Rockers. The godfather of the Japanese cyberpunk cinema movement.",
-        palette: ["#2E0854", "#AB47BC", "#B9F6CA"]
-      },
-      {
-        id: 17,
-        year: 1983,
-        title: "Merry Christmas, Mr. Lawrence",
-        jpTitle: "戦場のメリークリスマス",
-        romaji: "Senjō no Merī Kurisumasu",
-        director: "Nagisa Ōshima",
-        studio: "Recorded Picture / Asahi",
-        genres: "WAR DRAMA / PSYCHOLOGICAL",
-        duration: "123 MIN",
-        cat: "LV-1983-18",
-        color: "#1E4620",
-        accent: "#AF7AC5",
-        synopsis: "In a Japanese POW camp on Java in 1942, an unyielding British major confronts the conflicting codes of samurai honor and martial duty with the camp commandant.",
-        note: "Starring David Bowie and Ryuichi Sakamoto, whose haunting synth score won the BAFTA and remains legendary.",
-        palette: ["#112913", "#27AE60", "#EBDEF0"]
-      },
-      {
-        id: 18,
-        year: 1985,
-        title: "Ran",
-        jpTitle: "乱",
-        romaji: "Ran",
-        director: "Akira Kurosawa",
-        studio: "Greenwich Film / Herald Ace",
-        genres: "JIDAIGEKI / SHAKESPEAREAN",
-        duration: "160 MIN",
-        cat: "LV-1985-19",
-        color: "#900C3F",
-        accent: "#FFC300",
-        synopsis: "An aging daimyo abdicates his domain to his three sons, triggering a treacherous internecine war of fiery castles, poisoned deceit, and existential despair under indifferent heavens.",
-        note: "King Lear on the volcanic slopes of Mount Aso. Kurosawa spent a decade preparing this operatic masterpiece.",
-        palette: ["#580826", "#C70039", "#FFF9C4"]
-      },
-      {
-        id: 19,
-        year: 1988,
-        title: "Akira",
-        jpTitle: "アキラ",
-        romaji: "Akira",
-        director: "Katsuhiro Otomo",
-        studio: "Akira Committee / TMS",
-        genres: "ANIME / CYBERPUNK DYSTOPIA",
-        duration: "124 MIN",
-        cat: "LV-1988-20",
-        color: "#A93226",
-        accent: "#2980B9",
-        synopsis: "In Neo-Tokyo, rebuild on the eve of the 2020 Olympics, biker gang leader Kaneda tries to save his mutated brother Tetsuo as latent telekinetic powers threaten global annihilation.",
-        note: "24 frames-per-second hand-drawn animation with pre-recorded dialogue. An eternal zenith of global sci-fi culture.",
-        palette: ["#641E16", "#C0392B", "#D4E6F1"]
-      },
-      {
-        id: 20,
-        year: 1989,
-        title: "Tetsuo: The Iron Man",
-        jpTitle: "鉄男",
-        romaji: "Tetsuo",
-        director: "Shinya Tsukamoto",
-        studio: "Kaijyu Theatre",
-        genres: "BIOMECHANICAL / HORROR",
-        duration: "67 MIN",
-        cat: "LV-1989-21",
-        color: "#2C3E50",
-        accent: "#E74C3C",
-        synopsis: "A salaryman accidentally runs over a metal fetishist, only to find scraps of wire and rusted drills erupting from his own flesh as he transforms into a grotesque weapon of scrap iron.",
-        note: "Filmed in 16mm stop-motion across Tsukamoto's small Tokyo apartment with Chu Ishikawa's pounding industrial score.",
-        palette: ["#1A252F", "#5D6D7E", "#FADBD8"]
-      },
-      {
-        id: 21,
-        year: 1989,
-        title: "Violent Cop",
-        jpTitle: "その男、凶暴につき",
-        romaji: "Sono otoko, kyōbō ni tsuki",
-        director: "Takeshi Kitano",
-        studio: "Shochiku-Fuji",
-        genres: "MINIMALIST NOIR / CRIME",
-        duration: "103 MIN",
-        cat: "LV-1989-22",
-        color: "#1B2631",
-        accent: "#3498DB",
-        synopsis: "A rogue detective who enforces justice with brutal fists investigates a web of drug trafficking that entangles corrupt officers and sadistic yakuza enforcers.",
-        note: "Kitano's directorial debut, stepping in after Kinji Fukasaku fell ill. The film established his iconic deadpan editing rhythm.",
-        palette: ["#0E171E", "#2C3E50", "#AED6F1"]
-      },
-      {
-        id: 22,
-        year: 1990,
-        title: "Dreams",
-        jpTitle: "夢",
-        romaji: "Yume",
-        director: "Akira Kurosawa",
-        studio: "Kurosawa Prod / Warner Bros",
-        genres: "SURREALIST / ANTHOLOGY",
-        duration: "119 MIN",
-        cat: "LV-1990-23",
-        color: "#0E6655",
-        accent: "#F5B7B1",
-        synopsis: "Eight surreal vignettes drawn from Kurosawa's recurring dreams, traversing fox weddings under sun showers, weeping demons in nuclear wastelands, and Vincent van Gogh inside painted wheat fields.",
-        note: "A late-career visual testament to ecological harmony and human folly. Martin Scorsese appears as Van Gogh.",
-        palette: ["#083E34", "#16A085", "#FDEDEC"]
-      }
-    ];
-
-    /* ========================================================
-       2. SVG Graphic Cover Artworks Generator
-       ======================================================== */
-    function renderCoverArtworkSVG(film) {
-      const p = film.palette;
-      const initials = film.title.split(' ').map(w => w[0]).join('').slice(0, 3);
-      
-      return `
-        <svg viewBox="0 0 240 380" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
-          <!-- Background Base -->
-          <rect width="240" height="380" fill="${p[0]}" />
-          
-          <!-- Graphic Motif -->
-          <circle cx="120" cy="160" r="80" fill="${p[1]}" opacity="0.85" />
-          <path d="M0,240 Q120,180 240,240 L240,380 L0,380 Z" fill="${p[2]}" opacity="0.18" />
-          <line x1="20" y1="40" x2="220" y2="40" stroke="rgba(255,255,255,0.25)" stroke-width="1.5" />
-          
-          <!-- Stylized Kanji Character -->
-          <text x="120" y="185" font-family="'Noto Sans JP', sans-serif" font-weight="800" font-size="64" fill="#FFFFFF" text-anchor="middle" letter-spacing="4">${film.jpTitle.slice(0, 2)}</text>
-          
-          <!-- Header Bar -->
-          <rect x="0" y="0" width="240" height="28" fill="rgba(0,0,0,0.5)" />
-          <text x="12" y="18" font-family="'Inter Tight', sans-serif" font-size="9" font-weight="600" fill="#EAEAEA" letter-spacing="1">VASARI ARCHIVE // NTSC</text>
-          <text x="228" y="18" font-family="'Inter Tight', sans-serif" font-size="9" font-weight="600" fill="#EAEAEA" text-anchor="end" letter-spacing="1">${film.year}</text>
-          
-          <!-- Lower Title Card -->
-          <rect x="14" y="275" width="212" height="85" fill="#141414" rx="2" />
-          <rect x="14" y="275" width="212" height="4" fill="${film.accent}" />
-          <text x="24" y="300" font-family="'Inter Tight', sans-serif" font-size="14" font-weight="600" fill="#FFFFFF" letter-spacing="0.5">${film.title.toUpperCase().slice(0, 20)}</text>
-          <text x="24" y="316" font-family="'Noto Sans JP', sans-serif" font-size="10" font-weight="500" fill="rgba(255,255,255,0.6)">${film.jpTitle} • ${film.director}</text>
-          <text x="24" y="342" font-family="'Inter Tight', sans-serif" font-size="8.5" font-weight="600" fill="${film.accent}" letter-spacing="1">${film.genres.slice(0, 30)}</text>
-
-          <!-- Magnetic Tape Warning Label -->
-          <rect x="154" y="325" width="62" height="22" fill="#EAE6DF" rx="1" />
-          <text x="185" y="336" font-family="'Inter Tight', sans-serif" font-size="6.5" font-weight="600" fill="#141414" text-anchor="middle" letter-spacing="0.5">VHS Hi-Fi</text>
-          <text x="185" y="343" font-family="'Inter Tight', sans-serif" font-size="5.5" font-weight="600" fill="#666" text-anchor="middle">COLOR / SP</text>
-        </svg>
-      `;
-    }
-
-    /* ========================================================
-       3. Mechanical Sound Synthesizer (Web Audio API)
-       ======================================================== */
-    let audioCtx = null;
-    let isSoundEnabled = true;
-
-    function getAudioContext() {
-      if (!audioCtx) {
-        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      }
-      if (audioCtx.state === 'suspended') {
-        audioCtx.resume();
-      }
-      return audioCtx;
-    }
-
-    function playTapeClick() {
-      if (!isSoundEnabled) return;
-      try {
-        const ctx = getAudioContext();
-        const now = ctx.currentTime;
-
-        // Mechanical spindle click (short burst of noise + filtered click)
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(320, now);
-        osc.frequency.exponentialRampToValueAtTime(45, now + 0.045);
-
-        gain.gain.setValueAtTime(0.28, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
-
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(now);
-        osc.stop(now + 0.05);
-
-        // Metallic second resonance
-        const osc2 = ctx.createOscillator();
-        const gain2 = ctx.createGain();
-        osc2.type = 'sine';
-        osc2.frequency.setValueAtTime(840, now + 0.008);
-        osc2.frequency.exponentialRampToValueAtTime(120, now + 0.038);
-
-        gain2.gain.setValueAtTime(0.12, now + 0.008);
-        gain2.gain.exponentialRampToValueAtTime(0.001, now + 0.038);
-
-        osc2.connect(gain2);
-        gain2.connect(ctx.destination);
-        osc2.start(now + 0.008);
-        osc2.stop(now + 0.04);
-      } catch (e) {}
-    }
-
-    function playInspectLatchSound() {
-      if (!isSoundEnabled) return;
-      try {
-        const ctx = getAudioContext();
-        const now = ctx.currentTime;
-
-        // Deep cassette deck carriage latch
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(140, now);
-        osc.frequency.exponentialRampToValueAtTime(30, now + 0.12);
-
-        gain.gain.setValueAtTime(0.4, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
-
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(now);
-        osc.stop(now + 0.13);
-
-        // Tape head contact hiss
-        const bufferSize = ctx.sampleRate * 0.09;
-        const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-        const data = buffer.getChannelData(0);
-        for (let i = 0; i < bufferSize; i++) {
-          data[i] = Math.random() * 2 - 1;
-        }
-
-        const noise = ctx.createBufferSource();
-        noise.buffer = buffer;
-        const filter = ctx.createBiquadFilter();
-        filter.type = 'bandpass';
-        filter.frequency.value = 1800;
-
-        const noiseGain = ctx.createGain();
-        noiseGain.gain.setValueAtTime(0.08, now + 0.02);
-        noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
-
-        noise.connect(filter);
-        filter.connect(noiseGain);
-        noiseGain.connect(ctx.destination);
-        noise.start(now + 0.02);
-      } catch (e) {}
-    }
-
-    /* ========================================================
-       4. 3D Curved Shelf Setup & Mathematics
-       ======================================================== */
-    const stage = document.getElementById('shelfStage');
-    const viewport = document.getElementById('shelfViewport');
-
-    let currentIndex = 5; // Start at Tokyo Drifter (1966)
-    let currentPos = 5.0;
-    let targetPos = 5.0;
-    let isDragging = false;
-    let dragStartX = 0;
-    let dragStartPos = 0;
-    let isDetailOpen = false;
-
-    // Build 23 tape elements
-    const tapeElements = [];
-
-    ARCHIVE.forEach((film, i) => {
-      const tape = document.createElement('div');
-      tape.className = 'vhs-tape';
-      tape.dataset.index = i;
-
-      tape.innerHTML = `
-        <div class="vhs-floor-shadow"></div>
-        <div class="vhs-top-cap"></div>
-        <div class="vhs-spine" style="background: ${film.color};">
-          <div class="vhs-vintage-sticker">${film.year}</div>
-          <div class="vhs-spine-text">${film.title}</div>
-          <div class="vhs-spine-kanji">${film.jpTitle}</div>
-          <div class="vhs-spine-logo">LV-${film.cat.slice(-2)}</div>
-          <div class="paper-crease-overlay"></div>
+  <!-- 8. 版本更新与升级弹窗 -->
+  <div class="modal-overlay" id="updateModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title">
+          <span>🚀</span> 软件版本更新
         </div>
-        <div class="vhs-front">
-          ${renderCoverArtworkSVG(film)}
-          <div class="paper-crease-overlay"></div>
-          <div class="active-cover-badge" id="badge-${i}">INSPECT TAPE [CLICK]</div>
-        </div>
-      `;
-
-      tape.addEventListener('click', (e) => {
-        if (Math.abs(currentPos - i) < 0.25) {
-          // Clicked active center tape -> Expand detail sheet
-          openDetailSheet(i);
-        } else {
-          // Clicked neighboring spine -> glide to it
-          goToIndex(i);
-        }
-      });
-
-      stage.appendChild(tape);
-      tapeElements.push(tape);
-    });
-
-    /* ========================================================
-       5. Timeline Initialization & Ticks
-       ======================================================== */
-    const timelineRuler = document.getElementById('timelineRuler');
-    const timelineTicks = document.getElementById('timelineTicks');
-    const timelineDot = document.getElementById('timelineDot');
-    const timelineYearTag = document.getElementById('timelineYearTag');
-
-    const START_YEAR = 1955;
-    const END_YEAR = 1990;
-    const TOTAL_YEARS = END_YEAR - START_YEAR;
-
-    // Build timeline ticks
-    for (let yr = START_YEAR; yr <= END_YEAR; yr++) {
-      const unit = document.createElement('div');
-      unit.className = 'timeline-tick-unit';
-      const isMajor = (yr % 5 === 0);
-
-      unit.innerHTML = `
-        <div class="tick-mark ${isMajor ? 'major' : ''}"></div>
-        ${isMajor ? `<div class="tick-label" data-year="${yr}">${yr}</div>` : ''}
-      `;
-
-      timelineTicks.appendChild(unit);
-    }
-
-    // Add film pips
-    ARCHIVE.forEach((film, i) => {
-      const pip = document.createElement('div');
-      pip.className = 'timeline-tape-pip';
-      pip.id = `pip-${i}`;
-      const ratio = (film.year - START_YEAR) / TOTAL_YEARS;
-      pip.style.left = `${ratio * 100}%`;
-      timelineRuler.appendChild(pip);
-    });
-
-    timelineRuler.addEventListener('click', (e) => {
-      const rect = timelineRuler.getBoundingClientRect();
-      const clickRatio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-      const targetYear = START_YEAR + clickRatio * TOTAL_YEARS;
-
-      // Find closest film
-      let closestIdx = 0;
-      let minDiff = 999;
-      ARCHIVE.forEach((film, i) => {
-        const diff = Math.abs(film.year - targetYear);
-        if (diff < minDiff) {
-          minDiff = diff;
-          closestIdx = i;
-        }
-      });
-
-      goToIndex(closestIdx);
-    });
-
-    /* ========================================================
-       6. The Single requestAnimationFrame Physics Loop
-       ======================================================== */
-    function updateTapeTransform(tape, index, pos) {
-      const u = index - pos;
-      const absU = Math.abs(u);
-
-      // Measurements derived from CSS token --H
-      const H = Math.min(window.innerHeight * 0.47, window.innerWidth * 0.33);
-      const coverW = H * 0.58;
-      const spineW = H * 0.125;
-
-      let tx = 0;
-      let ty = 0;
-      let tz = 0;
-      let ry = 0;
-      let scale = 1;
-      let brightness = 1;
-      let zIndex = 100 - Math.round(absU * 4);
-
-      const badge = tape.querySelector('.active-cover-badge');
-
-      if (absU < 0.55) {
-        // Active Center Tape (Smoothly blends from spine into facing cover)
-        const t = absU / 0.55; // 0 (center) to 1 (leaving center)
-        const sign = u < 0 ? -1 : 1;
-
-        tx = u * (coverW * 0.55 + 24);
-        tz = 100 - (absU * 160);
-        ry = sign * (t * 78);
-        ty = (absU * 8);
-        scale = 1.0 - (absU * 0.06);
-        brightness = 1.0;
-        zIndex = 120;
-
-        if (badge) badge.style.display = absU < 0.15 ? 'block' : 'none';
-      } else {
-        // Shelf Spines (Receding along 3D bowl curve)
-        const sign = u < 0 ? -1 : 1;
-        const k = absU - 0.55; // distance beyond center
-
-        // X placement: stacks tightly like books on a curved shelf
-        const baseX = sign * (coverW * 0.48 + 18);
-        const stepX = sign * (k * (spineW * 0.94) - (k * k * 0.35));
-        tx = baseX + stepX;
-
-        // Z depth: curves backward into depth
-        tz = -40 - (k * 36) - (Math.pow(k, 1.35) * 16);
-
-        // Y sink: shallow bowl effect sinking slightly toward edges
-        ty = Math.pow(k * 0.28, 2) * 18;
-
-        // Angle along arc
-        if (sign > 0) {
-          // Right spines: face slightly inward left
-          ry = -76 + Math.min(18, k * 1.6);
-        } else {
-          // Left spines: face slightly inward right
-          ry = 76 - Math.min(18, k * 1.6);
-        }
-
-        scale = Math.max(0.66, 1.0 - (absU * 0.026));
-        brightness = Math.max(0.42, 1.0 - (absU * 0.046));
-
-        if (badge) badge.style.display = 'none';
-      }
-
-      tape.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, ${tz.toFixed(2)}px) rotateY(${ry.toFixed(2)}deg) scale(${scale.toFixed(3)})`;
-      tape.style.filter = `brightness(${brightness.toFixed(2)})`;
-      tape.style.zIndex = zIndex;
-    }
-
-    function updateTimeline(pos) {
-      // Calculate continuous year based on surrounding films
-      const baseIdx = Math.floor(pos);
-      const frac = pos - baseIdx;
-      const film1 = ARCHIVE[Math.max(0, Math.min(ARCHIVE.length - 1, baseIdx))];
-      const film2 = ARCHIVE[Math.max(0, Math.min(ARCHIVE.length - 1, baseIdx + 1))];
-
-      const currentYear = film1.year + frac * (film2.year - film1.year);
-      const ratio = Math.max(0, Math.min(1, (currentYear - START_YEAR) / TOTAL_YEARS));
-
-      const rulerW = timelineRuler.clientWidth;
-      timelineDot.style.transform = `translate(${ratio * rulerW}px, 0)`;
-      timelineYearTag.textContent = Math.round(currentYear);
-
-      // Update active state on tick labels and pips
-      ARCHIVE.forEach((film, i) => {
-        const pip = document.getElementById(`pip-${i}`);
-        if (pip) {
-          pip.classList.toggle('active', Math.abs(pos - i) < 0.4);
-        }
-      });
-    }
-
-    // Single requestAnimationFrame loop
-    let lastSnapIndex = -1;
-
-    function renderLoop() {
-      // Spring interpolation
-      const diff = targetPos - currentPos;
-      if (Math.abs(diff) > 0.0005) {
-        currentPos += diff * 0.125;
-      } else {
-        currentPos = targetPos;
-      }
-
-      // Update every tape
-      tapeElements.forEach((tape, i) => {
-        updateTapeTransform(tape, i, currentPos);
-      });
-
-      // Update timeline dot
-      updateTimeline(currentPos);
-
-      // Check if snapped to new tape
-      const nearestIdx = Math.round(currentPos);
-      if (nearestIdx !== lastSnapIndex && Math.abs(currentPos - nearestIdx) < 0.08) {
-        lastSnapIndex = nearestIdx;
-        currentIndex = nearestIdx;
-        playTapeClick();
-        updateCaption(ARCHIVE[currentIndex]);
-      }
-
-      requestAnimationFrame(renderLoop);
-    }
-
-    requestAnimationFrame(renderLoop);
-
-    /* ========================================================
-       7. Caption Reveal Transitions (Strict Zero-Opacity-Fade)
-       ======================================================== */
-    const capTitle = document.getElementById('capTitle');
-    const capSubtitle = document.getElementById('capSubtitle');
-    const capRule = document.getElementById('capRule');
-    const capMeta = document.getElementById('capMeta');
-
-    function updateCaption(film) {
-      // Perform mask slide wipe using Web Animations API (WAAPI)
-      const wipeOut = [
-        { clipPath: 'inset(0 0 0% 0)' },
-        { clipPath: 'inset(0 0 100% 0)' }
-      ];
-
-      const wipeIn = [
-        { clipPath: 'inset(100% 0 0% 0)' },
-        { clipPath: 'inset(0 0 0% 0)' }
-      ];
-
-      const timingOut = { duration: 160, easing: 'cubic-bezier(.2, .8, .2, 1)', fill: 'forwards' };
-      const timingIn = { duration: 280, easing: 'cubic-bezier(.2, .8, .2, 1)', fill: 'forwards' };
-
-      // Animate out
-      const a1 = capTitle.animate(wipeOut, timingOut);
-      capSubtitle.animate(wipeOut, timingOut);
-      capMeta.animate(wipeOut, timingOut);
-
-      a1.onfinish = () => {
-        // Change text
-        capTitle.textContent = film.title.toUpperCase();
-        capSubtitle.textContent = `${film.jpTitle} (${film.romaji})`;
-        capMeta.textContent = `${film.year} — ${film.genres}`;
-
-        // Animate in
-        capTitle.animate(wipeIn, timingIn);
-        capSubtitle.animate(wipeIn, timingIn);
-        capMeta.animate(wipeIn, timingIn);
-      };
-    }
-
-    function goToIndex(idx) {
-      targetPos = Math.max(0, Math.min(ARCHIVE.length - 1, idx));
-    }
-
-    document.getElementById('prevBtn').addEventListener('click', () => {
-      goToIndex(Math.round(targetPos) - 1);
-    });
-
-    document.getElementById('nextBtn').addEventListener('click', () => {
-      goToIndex(Math.round(targetPos) + 1);
-    });
-
-    /* ========================================================
-       8. Mouse Drag & Touch Swipe Controls
-       ======================================================== */
-    viewport.addEventListener('mousedown', (e) => {
-      if (isDetailOpen) return;
-      isDragging = true;
-      dragStartX = e.clientX;
-      dragStartPos = targetPos;
-    });
-
-    window.addEventListener('mousemove', (e) => {
-      if (!isDragging || isDetailOpen) return;
-      const dx = e.clientX - dragStartX;
-      const H = Math.min(window.innerHeight * 0.47, window.innerWidth * 0.33);
-      const sensitivity = 1.0 / (H * 0.55);
-      targetPos = Math.max(0, Math.min(ARCHIVE.length - 1, dragStartPos - dx * sensitivity));
-    });
-
-    window.addEventListener('mouseup', () => {
-      if (isDragging) {
-        isDragging = false;
-        targetPos = Math.round(targetPos);
-      }
-    });
-
-    // Touch
-    viewport.addEventListener('touchstart', (e) => {
-      if (isDetailOpen || e.touches.length === 0) return;
-      isDragging = true;
-      dragStartX = e.touches[0].clientX;
-      dragStartPos = targetPos;
-    }, { passive: true });
-
-    window.addEventListener('touchmove', (e) => {
-      if (!isDragging || isDetailOpen || e.touches.length === 0) return;
-      const dx = e.touches[0].clientX - dragStartX;
-      const H = Math.min(window.innerHeight * 0.47, window.innerWidth * 0.33);
-      const sensitivity = 1.0 / (H * 0.55);
-      targetPos = Math.max(0, Math.min(ARCHIVE.length - 1, dragStartPos - dx * sensitivity));
-    }, { passive: true });
-
-    window.addEventListener('touchend', () => {
-      if (isDragging) {
-        isDragging = false;
-        targetPos = Math.round(targetPos);
-      }
-    });
-
-    // Wheel navigation
-    window.addEventListener('wheel', (e) => {
-      if (isDetailOpen) return;
-      if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
-        targetPos = Math.max(0, Math.min(ARCHIVE.length - 1, targetPos + (e.deltaX > 0 ? 0.3 : -0.3)));
-      } else if (Math.abs(e.deltaY) > 8) {
-        targetPos = Math.max(0, Math.min(ARCHIVE.length - 1, targetPos + (e.deltaY > 0 ? 0.4 : -0.4)));
-      }
-    }, { passive: true });
-
-    // Keyboard controls
-    window.addEventListener('keydown', (e) => {
-      if (isDetailOpen) {
-        if (e.key === 'Escape') closeDetailSheet();
-        return;
-      }
-      if (e.key === 'ArrowLeft') {
-        goToIndex(Math.round(targetPos) - 1);
-      } else if (e.key === 'ArrowRight') {
-        goToIndex(Math.round(targetPos) + 1);
-      } else if (e.key === ' ' || e.key === 'Enter') {
-        e.preventDefault();
-        openDetailSheet(Math.round(targetPos));
-      }
-    });
-
-    /* ========================================================
-       9. Full-Screen Detail Sheet & Ink-Bleed WAAPI Reveal
-       ======================================================== */
-    const detailSheet = document.getElementById('detailSheet');
-    const closeDetailBtn = document.getElementById('closeDetailBtn');
-    const detailPosterArt = document.getElementById('detailPosterArt');
-    const inkDispMap = document.getElementById('ink-disp-map');
-
-    function openDetailSheet(filmIndex) {
-      if (isDetailOpen) return;
-      isDetailOpen = true;
-      playInspectLatchSound();
-
-      const film = ARCHIVE[filmIndex];
-      const activeTapeEl = tapeElements[filmIndex];
-      const frontEl = activeTapeEl.querySelector('.vhs-front');
-      const rect = frontEl.getBoundingClientRect();
-
-      // Populate Detail Sheet Contents
-      document.getElementById('detailCatNum').textContent = film.cat;
-      document.getElementById('detailTitle').textContent = film.title;
-      document.getElementById('detailKanji').textContent = `${film.jpTitle} (${film.romaji}) • Directed by ${film.director}`;
-      document.getElementById('detailDirector').textContent = film.director;
-      document.getElementById('detailYearTime').textContent = `${film.year} / ${film.duration}`;
-      document.getElementById('detailStudio').textContent = film.studio;
-      document.getElementById('detailSynopsis').textContent = film.synopsis;
-      document.getElementById('detailCuratorNote').innerHTML = `
-        "${film.note}"
-        <div class="curator-sign">— Leon Vasari, Master Archivist</div>
-      `;
-
-      // Render high-resolution poster SVG in detail column
-      detailPosterArt.innerHTML = renderCoverArtworkSVG(film);
-
-      // Open via WAAPI clip-path directly out of the active cover's bounding rect
-      detailSheet.style.display = 'block';
-
-      const initialClip = `polygon(${rect.left}px ${rect.top}px, ${rect.right}px ${rect.top}px, ${rect.right}px ${rect.bottom}px, ${rect.left}px ${rect.bottom}px)`;
-      const finalClip = `polygon(0px 0px, 100vw 0px, 100vw 100vh, 0px 100vh)`;
-
-      const sheetAnim = detailSheet.animate([
-        { clipPath: initialClip },
-        { clipPath: finalClip }
-      ], {
-        duration: 650,
-        easing: 'cubic-bezier(.2, .8, .2, 1)',
-        fill: 'forwards'
-      });
-
-      // Ink Bleed Effect on Poster Art:
-      // Animates radial clip-path expansion while turbulence displacement scale bleeds like sumi-e ink
-      const posterBleed = detailPosterArt.animate([
-        { clipPath: 'circle(0% at 50% 50%)', filter: 'url(#ink-bleed) contrast(200%)' },
-        { clipPath: 'circle(125% at 50% 50%)', filter: 'url(#ink-bleed) contrast(100%)' }
-      ], {
-        duration: 900,
-        delay: 180,
-        easing: 'cubic-bezier(.16, 1, .3, 1)',
-        fill: 'forwards'
-      });
-    }
-
-    function closeDetailSheet() {
-      if (!isDetailOpen) return;
-      playTapeClick();
-
-      const activeTapeEl = tapeElements[currentIndex];
-      const frontEl = activeTapeEl.querySelector('.vhs-front');
-      const rect = frontEl.getBoundingClientRect();
-
-      const startClip = `polygon(0px 0px, 100vw 0px, 100vw 100vh, 0px 100vh)`;
-      const endClip = `polygon(${rect.left}px ${rect.top}px, ${rect.right}px ${rect.top}px, ${rect.right}px ${rect.bottom}px, ${rect.left}px ${rect.bottom}px)`;
-
-      const sheetAnim = detailSheet.animate([
-        { clipPath: startClip },
-        { clipPath: endClip }
-      ], {
-        duration: 520,
-        easing: 'cubic-bezier(.2, .8, .2, 1)',
-        fill: 'forwards'
-      });
-
-      sheetAnim.onfinish = () => {
-        detailSheet.style.display = 'none';
-        isDetailOpen = false;
-      };
-    }
-
-    closeDetailBtn.addEventListener('click', closeDetailSheet);
-
-    document.getElementById('btnNextDetail').addEventListener('click', () => {
-      closeDetailSheet();
-      setTimeout(() => {
-        goToIndex(Math.round(targetPos) + 1);
-      }, 350);
-    });
-
-    document.getElementById('btnInspectTapeSound').addEventListener('click', () => {
-      playInspectLatchSound();
-      showPlaybackToast();
-    });
-
-    // Sound toggle
-    const soundToggle = document.getElementById('soundToggle');
-    const soundDot = document.getElementById('soundDot');
-    const soundText = document.getElementById('soundText');
-
-    soundToggle.addEventListener('click', () => {
-      isSoundEnabled = !isSoundEnabled;
-      soundDot.classList.toggle('muted', !isSoundEnabled);
-      soundText.textContent = isSoundEnabled ? 'SOUND ON' : 'SOUND OFF';
-      if (isSoundEnabled) playTapeClick();
-    });
-
-    function showPlaybackToast() {
-      const btn = document.getElementById('btnInspectTapeSound');
-      const oldHtml = btn.innerHTML;
-      btn.innerHTML = `<span>📼 TAPE ENGAGED • HI-FI STEREO</span>`;
-      btn.style.background = '#0E6655';
-      setTimeout(() => {
-        btn.innerHTML = oldHtml;
-        btn.style.background = 'var(--cobalt)';
-      }, 2400);
-    }
-
-    // ============================================
-    // Bencho Dark-Mode Magnifying Dock rAF Engine
-    // ============================================
-    (function initMagnifyingDock() {
-      const dock = document.getElementById('dockBar');
-      if (!dock) return;
-      const items = Array.from(dock.querySelectorAll('.dock-item'));
-      if (!items.length) return;
-
-      const DOCK_BASE = 48;
-      const DOCK_MAX = 72;
-      const DOCK_SIGMA = 60;
-      const DOCK_LERP = 0.15;
-
-      const currentSizes = items.map(() => DOCK_BASE);
-      const targetSizes = items.map(() => DOCK_BASE);
-      let isAnimating = false;
-
-      function getItemCenters() {
-        return items.map(item => {
-          const rect = item.getBoundingClientRect();
-          return rect.left + rect.width / 2;
-        });
-      }
-
-      function gaussian(dist, sigma) {
-        return Math.exp(-(dist * dist) / (2 * sigma * sigma));
-      }
-
-      function animate() {
-        let needsUpdate = false;
-        for (let i = 0; i < items.length; i++) {
-          const diff = targetSizes[i] - currentSizes[i];
-          if (Math.abs(diff) > 0.3) {
-            currentSizes[i] += diff * DOCK_LERP;
-            needsUpdate = true;
-          } else {
-            currentSizes[i] = targetSizes[i];
-          }
-          const sz = Math.round(currentSizes[i] * 10) / 10;
-          items[i].style.width = sz + 'px';
-          items[i].style.height = sz + 'px';
-        }
-        if (needsUpdate) {
-          isAnimating = true;
-          requestAnimationFrame(animate);
-        } else {
-          isAnimating = false;
-        }
-      }
-
-      function startAnim() {
-        if (!isAnimating) {
-          isAnimating = true;
-          requestAnimationFrame(animate);
-        }
-      }
-
-      dock.addEventListener('mousemove', (e) => {
-        const mouseX = e.clientX;
-        const centers = getItemCenters();
-        for (let i = 0; i < items.length; i++) {
-          const dist = Math.abs(mouseX - centers[i]);
-          targetSizes[i] = DOCK_BASE + (DOCK_MAX - DOCK_BASE) * gaussian(dist, DOCK_SIGMA);
-        }
-        startAnim();
-      });
-
-      dock.addEventListener('mouseleave', () => {
-        for (let i = 0; i < items.length; i++) {
-          targetSizes[i] = DOCK_BASE;
-        }
-        startAnim();
-      });
-
-      items.forEach(item => {
-        item.addEventListener('click', () => {
-          const action = item.getAttribute('data-action');
-          if (action === 'toggle-tree') {
-            window.location.href = 'http://localhost:3000';
-          } else {
-            const tip = item.querySelector('.dock-tooltip');
-            alert((tip ? tip.textContent : action) + ' - 在完整知识库应用中运行 (localhost:3000)');
-          }
-        });
-      });
-    })();
-  </script>
-
-  <!-- Desktop Magnifying Dock -->
-  <div id="desktopDock">
-    <div class="dock-bar" id="dockBar">
-      <div class="dock-item" data-action="toggle-tree">
-        <div class="dock-icon-wrap">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/></svg>
-        </div>
-        <span class="dock-tooltip">文件目录</span>
+        <button class="modal-close" data-close="updateModal">✕</button>
       </div>
-      <div class="dock-item" data-action="toggle-search">
-        <div class="dock-icon-wrap">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
+      <div class="modal-body">
+        <div style="display:flex; align-items:center; justify-content:space-between; background: rgba(37,99,235,0.12); border:1px solid rgba(37,99,235,0.3); border-radius:8px; padding:12px;">
+          <div>
+            <div style="font-size:15px; font-weight:bold; color:#60a5fa;" id="updateNewVersionTag">v1.2.0</div>
+            <div style="font-size:12px; color:var(--text-muted); margin-top:2px;" id="updateReleaseDate">发布日期: 2026-11-20</div>
+          </div>
+          <div style="font-size:12px; color:var(--text-dim);" id="updateApkSize">安装包大小: 8.34 MB</div>
         </div>
-        <span class="dock-tooltip">搜索文档</span>
+
+        <div style="margin-top:14px;">
+          <div style="font-size:13px; font-weight:600; margin-bottom:6px; color:#fff;">✨ 本次更新内容：</div>
+          <ul id="updateChangelogList" style="padding-left:18px; font-size:12px; color:var(--text-muted); line-height:1.7;">
+          </ul>
+        </div>
+
+        <div id="updatePlatformGuide" style="margin-top:14px; font-size:12px; color:var(--text-dim); background:rgba(0,0,0,0.25); padding:10px; border-radius:6px; line-height:1.5;">
+        </div>
       </div>
-      <div class="dock-item" data-action="new-doc">
-        <div class="dock-icon-wrap">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/></svg>
+      <div class="modal-footer" style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px;">
+        <button class="btn-action" id="btnCopyApkUrl" style="font-size:12px;">📋 复制下载直链</button>
+        <div style="display:flex; gap:8px; margin-left:auto;">
+          <button class="btn-action" data-close="updateModal" id="btnDismissUpdate">稍后再说</button>
+          <button class="btn-action" id="btnWebReloadUpdate">🔄 刷新重载</button>
+          <button class="btn-action primary" id="btnPerformUpdate">🚀 下载 APK 升级</button>
         </div>
-        <span class="dock-tooltip">新建文档</span>
-      </div>
-      <div class="dock-item" data-action="upload-pdf">
-        <div class="dock-icon-wrap">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><text x="7" y="17" font-size="6" fill="currentColor" stroke="none" font-weight="bold">PDF</text></svg>
-        </div>
-        <span class="dock-tooltip">导入 PDF</span>
-      </div>
-      <div class="dock-item" data-action="upload-img">
-        <div class="dock-icon-wrap">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
-        </div>
-        <span class="dock-tooltip">上传图片</span>
-      </div>
-      <div class="dock-item" data-action="open-qr">
-        <div class="dock-icon-wrap">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="3" height="3"/><line x1="21" y1="14" x2="21" y2="17"/><line x1="17" y1="21" x2="21" y2="21"/></svg>
-        </div>
-        <span class="dock-tooltip">扫码直连</span>
-      </div>
-      <div class="dock-item" data-action="install-app">
-        <div class="dock-icon-wrap">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="2"/><line x1="12" y1="10" x2="12" y2="16"/><polyline points="9 13 12 16 15 13"/></svg>
-        </div>
-        <span class="dock-tooltip">安装 APP</span>
-      </div>
-      <div class="dock-item" data-action="ai-bridge">
-        <div class="dock-icon-wrap">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="12" rx="2"/><circle cx="9" cy="10" r="1.2"/><circle cx="15" cy="10" r="1.2"/><path d="M9 14h6"/><line x1="8" y1="2" x2="8" y2="4"/><line x1="16" y1="2" x2="16" y2="4"/><path d="M6 16v3a1 1 0 001 1h10a1 1 0 001-1v-3"/></svg>
-        </div>
-        <span class="dock-tooltip">AI 桥</span>
-      </div>
-      <div class="dock-item" data-action="check-update">
-        <div class="dock-icon-wrap">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0114.85-3.36L23 10"/><path d="M20.49 15a9 9 0 01-14.85 3.36L1 14"/></svg>
-        </div>
-        <span class="dock-tooltip">检查更新</span>
       </div>
     </div>
   </div>
+
+  <!-- 9. 文档导出与分发弹窗 -->
+  <div class="modal-overlay" id="exportModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title">
+          <span>📤</span> 文档导出与分发中心
+        </div>
+        <button class="modal-close" data-close="exportModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="export-options-grid">
+          <div class="export-card" id="btnExportMarkdown">
+            <div class="export-icon">📄</div>
+            <div class="export-info">
+              <div class="export-title">导出 Markdown (.md)</div>
+              <div class="export-desc">下载纯文本源文件，通用所有主流知识管理工具</div>
+            </div>
+            <button class="btn-action primary btn-sm">下载</button>
+          </div>
+
+          <div class="export-card" id="btnPrintPdf">
+            <div class="export-icon">🖨️</div>
+            <div class="export-info">
+              <div class="export-title">打印 / 另存为 PDF</div>
+              <div class="export-desc">内置专业出版级排版样式，一键高质量转为 PDF</div>
+            </div>
+            <button class="btn-action primary btn-sm">打印/导出</button>
+          </div>
+
+          <div class="export-card" id="btnCopyRichText">
+            <div class="export-icon">📋</div>
+            <div class="export-info">
+              <div class="export-title">复制富文本 HTML</div>
+              <div class="export-desc">带格式复制，直接粘贴进 Word、飞书、微信公众号</div>
+            </div>
+            <button class="btn-action primary btn-sm">复制</button>
+          </div>
+
+          <div class="export-card" id="btnCopyRelativePath">
+            <div class="export-icon">🔗</div>
+            <div class="export-info">
+              <div class="export-title">复制库内引用相对路径</div>
+              <div class="export-desc">获取文件系统相对路径，便于其它文档与 AI 关联</div>
+            </div>
+            <button class="btn-action primary btn-sm">复制路径</button>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-action primary" data-close="exportModal">完成</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <!-- Dynamic Asset URL Resolver & Unified Knowledge Data Access Layer -->
+  <script type="module" src="/src/utils/assetUrl.js"></script>
+  <script type="module" src="/src/api/knowledgeApi.js"></script>
+  <script type="module" src="/app.js"></script>
 </body>
 </html>

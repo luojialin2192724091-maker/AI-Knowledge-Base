@@ -1,0 +1,8 @@
+/**
+ * Global Stylesheet Entrypoint
+ * 阶段 09: 动静分离 - 模块化样式入口
+ */
+
+@import "./variables.css";
+@import "./reset.css";
+@import "./main.css";

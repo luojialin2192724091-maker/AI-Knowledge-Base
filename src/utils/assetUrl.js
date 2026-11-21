@@ -1,0 +1,147 @@
+/**
+ * 阶段 09: 动静分离 - 动态业务文件 URL 动态解析与环境抽象工具 (JavaScript ESM 版本)
+ */
+
+/**
+ * 获取当前环境配置的动态文件基础访问 URL
+ * @returns {string}
+ */
+export function getStaticFileBaseUrl() {
+  try {
+    if (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_STATIC_FILE_BASE_URL) {
+      return import.meta.env.VITE_STATIC_FILE_BASE_URL;
+    }
+  } catch (e) {}
+
+  if (typeof window !== 'undefined') {
+    if (window.__ENV__ && window.__ENV__.VITE_STATIC_FILE_BASE_URL) {
+      return window.__ENV__.VITE_STATIC_FILE_BASE_URL;
+    }
+    if (window.VITE_STATIC_FILE_BASE_URL) {
+      return window.VITE_STATIC_FILE_BASE_URL;
+    }
+  }
+
+  return '/storage/uploads';
+}
+
+/**
+ * 获取当前环境配置的后端 API 接口前缀
+ * @returns {string}
+ */
+export function getApiBaseUrl() {
+  try {
+    if (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_API_BASE_URL) {
+      return import.meta.env.VITE_API_BASE_URL;
+    }
+  } catch (e) {}
+
+  if (typeof window !== 'undefined') {
+    if (window.__ENV__ && window.__ENV__.VITE_API_BASE_URL) {
+      return window.__ENV__.VITE_API_BASE_URL;
+    }
+    if (window.VITE_API_BASE_URL) {
+      return window.VITE_API_BASE_URL;
+    }
+  }
+
+  return '/api';
+}
+
+/**
+ * 动态拼接用户上传的动态业务文件（图片、PDF、附件）的完整访问 URL
+ * 严禁在 UI 组件内写死绝对路径或固定端口
+ * 
+ * @param {string} relativePath - 用户文件相对路径
+ * @returns {string} 规范化的静态资源访问 URL
+ */
+export function resolveFileUrl(relativePath) {
+  if (!relativePath || typeof relativePath !== 'string') {
+    return '';
+  }
+
+  const trimmed = relativePath.trim();
+
+  // 1. 若为远程绝对链接、Blob 或 Data URL，直接返回
+  if (
+    trimmed.startsWith('http://') ||
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('blob:') ||
+    trimmed.startsWith('data:')
+  ) {
+    return trimmed;
+  }
+
+  const base = getStaticFileBaseUrl().replace(/\/+$/, '');
+  let cleanPath = trimmed.replace(/\\/g, '/');
+
+  // 2. 清理历史遗留硬编码前缀，转为标准统一动态目录
+  if (cleanPath.startsWith('/storage/uploads/')) {
+    cleanPath = cleanPath.replace(/^\/storage\/uploads\//, '');
+  } else if (cleanPath.startsWith('storage/uploads/')) {
+    cleanPath = cleanPath.replace(/^storage\/uploads\//, '');
+  } else if (cleanPath.startsWith('/assets/')) {
+    cleanPath = 'images/' + cleanPath.replace(/^\/assets\//, '');
+  } else if (cleanPath.startsWith('05_Assets_and_Images/')) {
+    cleanPath = 'images/' + cleanPath.replace(/^05_Assets_and_Images\//, '');
+  } else if (cleanPath.startsWith('/raw_pdfs/')) {
+    cleanPath = 'pdfs/' + cleanPath.replace(/^\/raw_pdfs\//, '');
+  } else if (cleanPath.startsWith('04_PDF_and_References/raw_pdfs/')) {
+    cleanPath = 'pdfs/' + cleanPath.replace(/^04_PDF_and_References\/raw_pdfs\//, '');
+  }
+
+  cleanPath = cleanPath.replace(/^\/+/, '');
+
+  return `${base}/${cleanPath}`;
+}
+
+/**
+ * 动态拼接图片文件的完整访问 URL
+ * @param {string} relativePath
+ * @returns {string}
+ */
+export function resolveImageUrl(relativePath) {
+  return resolveFileUrl(relativePath);
+}
+
+/**
+ * 动态拼接 PDF 文件的完整访问 URL
+ * @param {string} relativePath
+ * @returns {string}
+ */
+export function resolvePdfUrl(relativePath) {
+  return resolveFileUrl(relativePath);
+}
+
+/**
+ * 动态拼接 API 请求端点
+ * @param {string} endpoint
+ * @returns {string}
+ */
+export function resolveApiUrl(endpoint) {
+  if (!endpoint || typeof endpoint !== 'string') return '';
+  const trimmed = endpoint.trim();
+  if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+    return trimmed;
+  }
+  const base = getApiBaseUrl().replace(/\/+$/, '');
+  const cleanEndpoint = trimmed.replace(/^\/+/, '');
+  return `${base}/${cleanEndpoint}`;
+}
+
+// 供浏览器环境全局暴露无缝使用
+if (typeof window !== 'undefined') {
+  window.resolveFileUrl = resolveFileUrl;
+  window.resolveImageUrl = resolveImageUrl;
+  window.resolvePdfUrl = resolvePdfUrl;
+  window.resolveApiUrl = resolveApiUrl;
+}
+
+export default {
+  resolveFileUrl,
+  resolveImageUrl,
+  resolvePdfUrl,
+  resolveApiUrl,
+  getStaticFileBaseUrl,
+  getApiBaseUrl
+};

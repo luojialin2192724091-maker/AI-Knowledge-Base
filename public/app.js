@@ -1,5 +1,13 @@
 ﻿// AI Knowledge App Frontend Logic
 import { KnowledgeApi } from '/src/api/knowledgeApi.js';
+import {
+  resolveFileUrl,
+  resolveImageUrl,
+  resolvePdfUrl,
+  resolveApiUrl,
+  getStaticFileBaseUrl,
+  getApiBaseUrl
+} from '/src/utils/assetUrl.js';
 
 const CURRENT_VERSION = '1.3.0';
 
@@ -614,15 +622,16 @@ async function loadFile(relPath) {
     });
 
     if (doc.type === 'pdf') {
+      const pdfUrl = resolvePdfUrl(doc.fileUrl || doc.path || fileName);
       if (fileEditor) {
-        fileEditor.value = `[PDF 文献文档]: ${fileName}\n路径: ${doc.path}\n预览地址: ${doc.fileUrl || '/raw_pdfs/' + fileName}`;
+        fileEditor.value = `[PDF 文献文档]: ${fileName}\n路径: ${doc.path}\n预览地址: ${pdfUrl}`;
         fileEditor.disabled = true;
       }
       if (previewContent) {
         previewContent.innerHTML = `
           <h2>📕 PDF 文件预览</h2>
           <p>文件已存储在：<code>${doc.path}</code></p>
-          <iframe src="${doc.fileUrl || '/raw_pdfs/' + fileName}" style="width:100%; height:600px; border:1px solid var(--border-color); border-radius:8px;"></iframe>
+          <iframe src="${pdfUrl}" style="width:100%; height:600px; border:1px solid var(--border-color); border-radius:8px;"></iframe>
         `;
       }
       isDirty = false;
@@ -631,15 +640,16 @@ async function loadFile(relPath) {
     }
 
     if (doc.type === 'image') {
+      const imgUrl = resolveImageUrl(doc.fileUrl || doc.path || fileName);
       if (fileEditor) {
-        fileEditor.value = `[图片媒体文件]: ${fileName}\n路径: ${doc.path}\n预览地址: ${doc.fileUrl || '/assets/' + fileName}`;
+        fileEditor.value = `[图片媒体文件]: ${fileName}\n路径: ${doc.path}\n预览地址: ${imgUrl}`;
         fileEditor.disabled = true;
       }
       if (previewContent) {
         previewContent.innerHTML = `
           <h2>🖼️ 图片预览</h2>
-          <p>相对引用路径：<code>../${doc.path}</code></p>
-          <img src="${doc.fileUrl || '/assets/' + fileName}" style="max-width:100%; border-radius:8px;" />
+          <p>相对引用路径：<code>${doc.path}</code></p>
+          <img src="${imgUrl}" style="max-width:100%; border-radius:8px;" />
         `;
       }
       isDirty = false;
@@ -780,7 +790,12 @@ function renderConnectionGuideCard() {
 function updatePreview() {
   if (!fileEditor || !previewContent) return;
   const raw = fileEditor.value;
-  const processed = raw.replace(/\.\.\/05_Assets_and_Images\//g, '/assets/');
+  // Phase 09: Dynamic asset url resolution for images and references in markdown
+  const staticBase = getStaticFileBaseUrl().replace(/\/+$/, '');
+  const processed = raw
+    .replace(/\.\.\/05_Assets_and_Images\//g, `${staticBase}/images/`)
+    .replace(/\/assets\//g, `${staticBase}/images/`)
+    .replace(/\/raw_pdfs\//g, `${staticBase}/pdfs/`);
 
   if (window.marked) {
     try {
@@ -1354,12 +1369,12 @@ function setupEditor() {
       // Internal document links: intercept to avoid browser 404 navigation!
       e.preventDefault();
       const targetPath = decodeURIComponent(href.replace(/^\.?\//, ''));
-      if (targetPath.startsWith('assets/')) {
-        window.open('/' + targetPath, '_blank');
+      if (targetPath.startsWith('assets/') || targetPath.includes('images/') || targetPath.match(/\.(png|jpe?g|gif|svg|webp)$/i)) {
+        window.open(resolveImageUrl(targetPath), '_blank');
         return;
       }
-      if (targetPath.startsWith('raw_pdfs/')) {
-        window.open('/' + targetPath, '_blank');
+      if (targetPath.startsWith('raw_pdfs/') || targetPath.includes('pdfs/') || targetPath.endsWith('.pdf')) {
+        window.open(resolvePdfUrl(targetPath), '_blank');
         return;
       }
       loadFile(targetPath);

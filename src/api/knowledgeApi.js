@@ -12,6 +12,7 @@ import {
   MOCK_AI_HISTORY,
   MOCK_FOLDER_OPTIONS
 } from '../mock/knowledgeMock.js';
+import { resolveFileUrl, resolvePdfUrl, resolveImageUrl } from '../utils/assetUrl.js';
 
 /**
  * 模拟异步网络延迟
@@ -174,10 +175,17 @@ export const KnowledgeApi = {
         type: docType,
         tags: [ext, 'knowledge'],
         size: 1024,
+        fileUrl: docType === 'pdf' ? resolvePdfUrl(relPath) : docType === 'image' ? resolveImageUrl(relPath) : undefined,
         updatedAt: new Date().toISOString(),
         content: `# ${fileName}\n\n*暂无该文档的本地预设缓存，可通过双栏编辑器录入内容。*\n`
       };
       documentDetailsState[relPath] = doc;
+    } else {
+      if (doc.type === 'pdf' && !doc.fileUrl) {
+        doc.fileUrl = resolvePdfUrl(doc.path);
+      } else if (doc.type === 'image' && !doc.fileUrl) {
+        doc.fileUrl = resolveImageUrl(doc.path);
+      }
     }
 
     return {
@@ -410,9 +418,10 @@ export const KnowledgeApi = {
 
     insertNodeToFolder(fileTreeState, folder, newNode);
 
+    const fileUrl = isPdf ? resolvePdfUrl(relPath) : resolveImageUrl(relPath);
     const markdownSnippet = isPdf
-      ? `\n[📄 查看原始文献: ${file.name}](/raw_pdfs/${file.name})\n`
-      : `\n![${desc || file.name}](/assets/2026-11/${file.name})\n`;
+      ? `\n[📄 查看原始文献: ${file.name}](${fileUrl})\n`
+      : `\n![${desc || file.name}](${fileUrl})\n`;
 
     return {
       code: 200,
