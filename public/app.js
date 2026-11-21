@@ -240,6 +240,100 @@ function updateStorageStatusUI() {
   }
 }
 
+function getTauriInvoke() {
+  if (typeof window === 'undefined') return null;
+  return window.__TAURI_INTERNALS__?.invoke || window.__TAURI__?.core?.invoke || null;
+}
+
+const NativeTauriFs = {
+  async exists(path) {
+    const invoke = getTauriInvoke();
+    if (!invoke) return false;
+    try {
+      return await invoke('plugin:fs|exists', { path });
+    } catch (e) {
+      console.warn('NativeTauriFs exists error:', e);
+      return false;
+    }
+  },
+  async readDir(path) {
+    const invoke = getTauriInvoke();
+    if (!invoke) return [];
+    try {
+      return await invoke('plugin:fs|read_dir', { path });
+    } catch (e) {
+      console.warn('NativeTauriFs readDir error:', path, e);
+      return [];
+    }
+  },
+  async readTextFile(path) {
+    const invoke = getTauriInvoke();
+    if (!invoke) throw new Error('Tauri invoke unavailable');
+    const arr = await invoke('plugin:fs|read_text_file', { path });
+    const bytes = arr instanceof ArrayBuffer ? arr : Uint8Array.from(arr);
+    return new TextDecoder('utf-8').decode(bytes);
+  },
+  async readFile(path) {
+    const invoke = getTauriInvoke();
+    if (!invoke) throw new Error('Tauri invoke unavailable');
+    const arr = await invoke('plugin:fs|read_file', { path });
+    return arr instanceof ArrayBuffer ? new Uint8Array(arr) : Uint8Array.from(arr);
+  },
+  async writeTextFile(path, text) {
+    const invoke = getTauriInvoke();
+    if (!invoke) throw new Error('Tauri invoke unavailable');
+    const encoder = new TextEncoder();
+    await invoke('plugin:fs|write_text_file', encoder.encode(text), {
+      headers: {
+        path: encodeURIComponent(path),
+        options: JSON.stringify({})
+      }
+    });
+    return true;
+  },
+  async mkdir(path) {
+    const invoke = getTauriInvoke();
+    if (!invoke) return false;
+    try {
+      await invoke('plugin:fs|mkdir', { path, options: { recursive: true } });
+      return true;
+    } catch (e) {
+      console.warn('NativeTauriFs mkdir error:', path, e);
+      return false;
+    }
+  },
+  async remove(path) {
+    const invoke = getTauriInvoke();
+    if (!invoke) return false;
+    try {
+      await invoke('plugin:fs|remove', { path, options: { recursive: true } });
+      return true;
+    } catch (e) {
+      console.warn('NativeTauriFs remove error:', path, e);
+      return false;
+    }
+  },
+  async stat(path) {
+    const invoke = getTauriInvoke();
+    if (!invoke) return null;
+    try {
+      return await invoke('plugin:fs|stat', { path });
+    } catch (e) {
+      return null;
+    }
+  },
+  async openDialog(options) {
+    const invoke = getTauriInvoke();
+    if (!invoke) return null;
+    try {
+      return await invoke('plugin:dialog|open', { options });
+    } catch (e) {
+      console.warn('NativeTauriFs openDialog error:', e);
+      return null;
+    }
+  }
+};
+
 const StorageDriver = {
   mode: 'auto', // 'fsa' | 'server' | 'tauri' | 'electron'
   dirHandle: null,
@@ -291,24 +385,19 @@ const StorageDriver = {
   },
 
   async initTauri() {
-    try {
-      this.tauriFs = await import('@tauri-apps/plugin-fs');
-      this.tauriDialog = await import('@tauri-apps/plugin-dialog');
-    } catch (e) {
-      this.tauriFs = window.__TAURI__?.fs || null;
-      this.tauriDialog = window.__TAURI__?.dialog || null;
-    }
+    this.tauriFs = NativeTauriFs;
+    this.tauriDialog = {
+      open: (opts) => NativeTauriFs.openDialog(opts)
+    };
 
     const defaultPath = 'd:\\新建文件夹\\knowledge_base';
     let saved = localStorage.getItem('ai_kb_tauri_root_path') || defaultPath;
 
     let pathExists = false;
-    if (this.tauriFs) {
-      try {
-        pathExists = await this.tauriFs.exists(saved);
-      } catch (e) {
-        console.warn('Tauri check exists warning:', e);
-      }
+    try {
+      pathExists = await this.tauriFs.exists(saved);
+    } catch (e) {
+      console.warn('Tauri check exists warning:', e);
     }
 
     if (pathExists) {
@@ -323,13 +412,6 @@ const StorageDriver = {
   },
 
   async pickDirectoryTauri() {
-    if (!this.tauriDialog) {
-      try {
-        this.tauriDialog = await import('@tauri-apps/plugin-dialog');
-      } catch (e) {
-        this.tauriDialog = window.__TAURI__?.dialog;
-      }
-    }
     if (!this.tauriDialog) return false;
     try {
       const selected = await this.tauriDialog.open({
@@ -609,6 +691,10 @@ const StorageDriver = {
   }
 };
 
+if (typeof window !== 'undefined') {
+  window.StorageDriver = StorageDriver;
+}
+
 // 1. Initialize Server Status & QR Info
 async function initStatus() {
   try {
@@ -763,10 +849,18 @@ async function loadTree(query = '') {
   }
 
   try {
-    // Call unified KnowledgeApi
-    const res = await KnowledgeApi.getFileTree(query);
-    if (res && res.code === 200 && Array.isArray(res.data)) {
-      treeData = res.data;
+    let tree = null;
+    if (StorageDriver && (StorageDriver.mode === 'tauri' || StorageDriver.mode === 'fsa')) {
+      tree = await StorageDriver.getTree();
+    } else {
+      // Call unified KnowledgeApi
+      const res = await KnowledgeApi.getFileTree(query);
+      if (res && res.code === 200 && Array.isArray(res.data)) {
+        tree = res.data;
+      }
+    }
+    if (tree && Array.isArray(tree)) {
+      treeData = tree;
       localStorage.setItem('ai_kb_cached_tree', JSON.stringify(treeData));
       renderAllTrees(query);
       if (typeof refreshShelfWithTree === 'function') {
@@ -774,7 +868,7 @@ async function loadTree(query = '') {
       }
     }
   } catch (err) {
-    console.warn('Failed to load tree via KnowledgeApi:', err.message);
+    console.warn('Failed to load tree:', err.message);
   }
 }
 
@@ -809,14 +903,36 @@ async function loadFile(relPath) {
   }
 
   try {
-    // Phase 08: Unified KnowledgeApi asynchronous data fetch
-    const res = await KnowledgeApi.getDocument(relPath);
-    if (!res || res.code !== 200 || !res.data) {
-      showToast(res?.message || '无法读取文件', 'error');
-      return;
+    let doc = null;
+    if (StorageDriver && (StorageDriver.mode === 'tauri' || StorageDriver.mode === 'fsa')) {
+      const fileRes = await StorageDriver.readFile(relPath);
+      if (fileRes && fileRes.success) {
+        const isPdf = fileRes.ext === '.pdf';
+        const isImg = ['.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp'].includes(fileRes.ext);
+        doc = {
+          id: relPath,
+          name: fileRes.name,
+          path: relPath,
+          type: isPdf ? 'pdf' : (isImg ? 'image' : 'markdown'),
+          content: fileRes.content || '',
+          fileUrl: fileRes.url || '',
+          size: fileRes.size || 0,
+          updatedAt: fileRes.mtime || new Date().toISOString()
+        };
+      } else {
+        showToast(fileRes?.error || '无法读取文件', 'error');
+        return;
+      }
+    } else {
+      // Phase 08: Unified KnowledgeApi asynchronous data fetch
+      const res = await KnowledgeApi.getDocument(relPath);
+      if (!res || res.code !== 200 || !res.data) {
+        showToast(res?.message || '无法读取文件', 'error');
+        return;
+      }
+      doc = res.data;
     }
 
-    const doc = res.data;
     currentPath = doc.path;
     addRecentDoc(currentPath);
     const fileName = currentPath.split('/').pop() || currentPath;
@@ -830,7 +946,7 @@ async function loadFile(relPath) {
     });
 
     if (doc.type === 'pdf') {
-      const pdfUrl = resolvePdfUrl(doc.fileUrl || doc.path || fileName);
+      const pdfUrl = doc.fileUrl || resolvePdfUrl(doc.path || fileName);
       if (fileEditor) {
         fileEditor.value = `[PDF 文献文档]: ${fileName}\n路径: ${doc.path}\n预览地址: ${pdfUrl}`;
         fileEditor.disabled = true;
@@ -848,7 +964,7 @@ async function loadFile(relPath) {
     }
 
     if (doc.type === 'image') {
-      const imgUrl = resolveImageUrl(doc.fileUrl || doc.path || fileName);
+      const imgUrl = doc.fileUrl || resolveImageUrl(doc.path || fileName);
       if (fileEditor) {
         fileEditor.value = `[图片媒体文件]: ${fileName}\n路径: ${doc.path}\n预览地址: ${imgUrl}`;
         fileEditor.disabled = true;
@@ -898,8 +1014,15 @@ async function deleteDocument(relPath) {
   if (!confirmed) return;
 
   try {
-    const res = await KnowledgeApi.deleteDocument(relPath);
-    if (res && res.code === 200) {
+    let success = false;
+    if (StorageDriver && (StorageDriver.mode === 'tauri' || StorageDriver.mode === 'fsa')) {
+      const delRes = await StorageDriver.deleteFile(relPath);
+      success = !!(delRes && delRes.success);
+    } else {
+      const res = await KnowledgeApi.deleteDocument(relPath);
+      success = !!(res && res.code === 200);
+    }
+    if (success) {
       showToast(`已成功删除文档：${fileName}`);
       try {
         localStorage.removeItem(`ai_kb_doc_${relPath}`);
@@ -1330,16 +1453,23 @@ async function saveFile() {
   if (!fileEditor || fileEditor.disabled) return;
   try {
     if (saveIndicator) saveIndicator.textContent = '保存中...';
-    // Phase 08: Unified KnowledgeApi asynchronous save
-    const res = await KnowledgeApi.saveDocument(currentPath, fileEditor.value);
-    if (res && res.code === 200) {
+    let saved = false;
+    if (StorageDriver && (StorageDriver.mode === 'tauri' || StorageDriver.mode === 'fsa')) {
+      const writeRes = await StorageDriver.writeFile(currentPath, fileEditor.value);
+      saved = !!(writeRes && writeRes.success);
+    } else {
+      // Phase 08: Unified KnowledgeApi asynchronous save
+      const res = await KnowledgeApi.saveDocument(currentPath, fileEditor.value);
+      saved = !!(res && res.code === 200);
+    }
+    if (saved) {
       currentContent = fileEditor.value;
       isDirty = false;
       updateSaveIndicator();
       showToast('文件保存成功！本地磁盘已同步写入');
       loadTree(searchInput ? searchInput.value : '');
     } else {
-      showToast(res?.message || '保存失败', 'error');
+      showToast('保存失败', 'error');
       if (saveIndicator) saveIndicator.textContent = '保存出错';
     }
   } catch (err) {

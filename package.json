@@ -14,9 +14,9 @@
     "test:stream": "tsx server/test/test_stream.ts",
     "build": "vite build",
     "preview": "vite preview",
-    "tauri": "tauri",
-    "tauri:dev": "tauri dev",
-    "tauri:build": "tauri build"
+    "tauri": "node scripts/tauri.js",
+    "tauri:dev": "node scripts/tauri.js dev",
+    "tauri:build": "node scripts/tauri.js build"
   },
   "dependencies": {
     "@capacitor/android": "^8.6.2",

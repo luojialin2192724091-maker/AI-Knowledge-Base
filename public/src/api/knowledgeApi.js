@@ -22,6 +22,15 @@ async function getDefaultWorkspaceId() {
   return '';
 }
 
+function getNativeDriver() {
+  if (typeof window !== 'undefined' && window.StorageDriver) {
+    if (window.StorageDriver.mode === 'tauri' || window.StorageDriver.mode === 'fsa') {
+      return window.StorageDriver;
+    }
+  }
+  return null;
+}
+
 export const KnowledgeApi = {
   /**
    * 0. 获取默认工作区
@@ -38,6 +47,11 @@ export const KnowledgeApi = {
    * 1. 获取标准嵌套目录树 (getDirectoryTree)
    */
   async getDirectoryTree(workspaceId) {
+    const driver = getNativeDriver();
+    if (driver) {
+      const tree = await driver.getTree();
+      return { code: 200, data: tree, message: 'success' };
+    }
     const wsId = workspaceId || (await getDefaultWorkspaceId());
     return get('/files/directory-tree', { workspaceId: wsId });
   },
@@ -46,6 +60,11 @@ export const KnowledgeApi = {
    * 兼容方法：支持搜索关键词过滤的目录树 (getFileTree)
    */
   async getFileTree(query = '', workspaceId) {
+    const driver = getNativeDriver();
+    if (driver) {
+      const tree = await driver.getTree();
+      return { code: 200, data: tree, message: 'success' };
+    }
     const wsId = workspaceId || (await getDefaultWorkspaceId());
     return get('/files/tree', { query, workspaceId: wsId });
   },
@@ -54,6 +73,31 @@ export const KnowledgeApi = {
    * 2. 获取文档详情 (getDocumentDetail / getDocument)
    */
   async getDocumentDetail(fileIdOrPath, workspaceId) {
+    const driver = getNativeDriver();
+    if (driver) {
+      const fileRes = await driver.readFile(fileIdOrPath);
+      if (!fileRes || !fileRes.success) {
+        return { code: 404, message: fileRes?.error || '文件不存在' };
+      }
+      const isPdf = fileRes.ext === '.pdf';
+      const isImg = ['.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp', '.ico'].includes(fileRes.ext);
+      const type = isPdf ? 'pdf' : (isImg ? 'image' : (['.py', '.js', '.ts', '.css', '.html', '.sh', '.json'].includes(fileRes.ext) ? 'code' : 'markdown'));
+      return {
+        code: 200,
+        data: {
+          id: fileIdOrPath,
+          name: fileRes.name,
+          path: fileIdOrPath,
+          type,
+          content: fileRes.content || '',
+          fileUrl: fileRes.url || '',
+          size: fileRes.size || 0,
+          updatedAt: fileRes.mtime || new Date().toISOString()
+        },
+        message: 'success'
+      };
+    }
+
     const wsId = workspaceId || (await getDefaultWorkspaceId());
     const res = await get('/files/document', {
       path: fileIdOrPath,
@@ -95,6 +139,16 @@ export const KnowledgeApi = {
       cleanName += '.md';
     }
 
+    const driver = getNativeDriver();
+    if (driver) {
+      const targetPath = folder ? `${folder}/${cleanName}` : cleanName;
+      const writeRes = await driver.writeFile(targetPath, initialContent);
+      if (writeRes && writeRes.success) {
+        return { code: 200, data: { path: targetPath, name: cleanName }, message: '创建成功' };
+      }
+      return { code: 500, message: writeRes?.error || '创建失败' };
+    }
+
     const wsId = await getDefaultWorkspaceId();
     return post('/files/create', {
       folder,
@@ -110,6 +164,15 @@ export const KnowledgeApi = {
    * 4. 更新文件正文内容 (updateFileContent / saveDocument)
    */
   async updateFileContent(fileIdOrPath, data, workspaceId) {
+    const driver = getNativeDriver();
+    if (driver) {
+      const writeRes = await driver.writeFile(fileIdOrPath, data.content);
+      if (writeRes && writeRes.success) {
+        return { code: 200, data: { path: fileIdOrPath }, message: '保存成功' };
+      }
+      return { code: 500, message: writeRes?.error || '保存失败' };
+    }
+
     const wsId = workspaceId || (await getDefaultWorkspaceId());
     return put('/files/content', {
       path: fileIdOrPath,
@@ -171,6 +234,15 @@ export const KnowledgeApi = {
    * 6. 删除文件或节点 (deleteNode / deleteDocument)
    */
   async deleteNode(fileIdOrPath, workspaceId) {
+    const driver = getNativeDriver();
+    if (driver) {
+      const delRes = await driver.deleteFile(fileIdOrPath);
+      if (delRes && delRes.success) {
+        return { code: 200, message: '删除成功' };
+      }
+      return { code: 500, message: delRes?.error || '删除失败' };
+    }
+
     const wsId = workspaceId || (await getDefaultWorkspaceId());
     return del('/files/delete', {
       path: fileIdOrPath,
