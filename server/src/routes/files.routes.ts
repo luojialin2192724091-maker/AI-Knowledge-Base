@@ -26,6 +26,9 @@ router.get('/document', (req, res, next) => filesController.getDocument(req, res
 router.get('/document/:fileId', (req, res, next) => filesController.getDocument(req, res, next));
 
 // 3. 创建目录或文件节点
+router.post('/', validateRequest({ body: createNodeSchema }), (req, res, next) =>
+  filesController.createNode(req, res, next)
+);
 router.post('/node', validateRequest({ body: createNodeSchema }), (req, res, next) =>
   filesController.createNode(req, res, next)
 );
@@ -34,6 +37,9 @@ router.post('/create', validateRequest({ body: createNodeSchema }), (req, res, n
 );
 
 // 4. 更新文件正文内容
+router.put('/:fileId', validateRequest({ body: updateContentSchema }), (req, res, next) =>
+  filesController.updateContent(req, res, next)
+);
 router.put('/content', validateRequest({ body: updateContentSchema }), (req, res, next) =>
   filesController.updateContent(req, res, next)
 );

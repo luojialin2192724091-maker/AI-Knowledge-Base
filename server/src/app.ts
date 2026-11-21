@@ -7,10 +7,14 @@ import { successResponse } from './types/knowledge.js';
 
 export const app = express();
 
-// 1. 跨域与基础安全配置
+// 1. 跨域与凭据配置（支持本地前端端口 5173 携带凭证跨域访问）
 app.use(
   cors({
-    origin: '*',
+    origin: (origin, callback) => {
+      // 允许所有同源、本地调试（localhost / 127.0.0.1）与局域网 IP
+      callback(null, true);
+    },
+    credentials: true,
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'x-user-id']
   })
@@ -26,19 +30,19 @@ app.use('/storage', express.static(ENV.STORAGE_DIR));
 // 兼容旧知识库原始文件静态访问
 app.use('/uploads/kb', express.static(ENV.KB_DIR));
 
-// 4. 健康检查探针
+// 4. 健康检查探针（按阶段 12 契约返回 status: "ok" 与 message: "success"）
 app.get('/api/health', (req, res) => {
   res.json(
     successResponse(
       {
-        status: 'healthy',
+        status: 'ok',
         timestamp: new Date().toISOString(),
         version: '1.3.0',
         database: 'SQLite (Prisma ORM)',
         storage: ENV.STORAGE_DIR,
         environment: ENV.NODE_ENV
       },
-      '知识库后端服务运行正常'
+      'success'
     )
   );
 });

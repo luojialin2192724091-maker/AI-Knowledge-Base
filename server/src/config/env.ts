@@ -18,7 +18,7 @@ if (!fs.existsSync(defaultStorageDir)) {
 
 export const ENV = {
   NODE_ENV: process.env.NODE_ENV || 'development',
-  PORT: Number(process.env.PORT) || 3001,
+  PORT: Number(process.env.PORT) || 3000,
   DATABASE_URL: process.env.DATABASE_URL || 'file:./dev.db',
   JWT_SECRET: process.env.JWT_SECRET || 'ai_kb_secret_key_2026',
   SERVER_ROOT: serverRoot,

@@ -9,6 +9,8 @@
     "server:dev": "tsx watch server/src/index.ts",
     "server:seed": "tsx server/prisma/seed.ts",
     "dev": "vite",
+    "dev:all": "concurrently -n \"BACKEND,FRONTEND\" -c \"cyan,magenta\" \"npm run server:dev\" \"npm run dev\"",
+    "test:smoke": "tsx server/test/smoke.ts",
     "build": "vite build",
     "preview": "vite preview"
   },
@@ -33,6 +35,7 @@
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
     "@types/multer": "^2.3.0",
+    "concurrently": "^10.0.7",
     "esbuild": "^0.28.2",
     "prisma": "^6.19.3",
     "tsx": "^4.23.15",
