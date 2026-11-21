@@ -489,12 +489,8 @@
           </div>
           <div class="form-group">
             <label>想要 AI 帮你执行的提示词指令（可选）：</label>
-            <div class="prompt-chips-wrapper">
-              <span class="prompt-chip" data-prompt="请按照结构清晰、重点突出的写作规范，帮我精炼润色上述文档并纠正病句：">✨ 精简润色</span>
-              <span class="prompt-chip" data-prompt="请从上述文档中提炼出最重要的 3~5 个核心要点与关键结论，按清晰要点列表呈现：">💡 提炼核心要点</span>
-              <span class="prompt-chip" data-prompt="请将上述文档内容拆解重组为一张标准知识卡片（包含：概念定义、核心原理、应用场景、实战避坑）：">🧩 转为知识卡片</span>
-              <span class="prompt-chip" data-prompt="请逐行审查上述代码或方案的逻辑思路、潜在隐患与可优化建议：">💻 逐行审查</span>
-              <span class="prompt-chip" data-prompt="请将上述文档专业翻译为中英双语对照版本，技术术语保持精准：">🌐 双语对照</span>
+            <div class="prompt-chips-wrapper" id="aiPromptChipsWrapper">
+              <!-- Dynamically populated via KnowledgeApi.getAiPrompts() -->
             </div>
             <textarea id="aiPromptCustom" placeholder="例如：请按照写作规范，帮我重写上述周报并精简字数...（可直接点击上方预设指令）"></textarea>
           </div>
@@ -541,15 +537,8 @@
         <div class="form-group">
           <label>归属目录：</label>
           <select id="newDocFolder">
+            <!-- Dynamically populated via KnowledgeApi.getFolderOptions() -->
             <option value="01_Notes_and_Docs/projects">01_Notes_and_Docs/projects (项目笔记)</option>
-            <option value="01_Notes_and_Docs/work_reports">01_Notes_and_Docs/work_reports (工作复盘与周报)</option>
-            <option value="01_Notes_and_Docs/knowledge_cards">01_Notes_and_Docs/knowledge_cards (知识卡片)</option>
-            <option value="02_Prompts_and_Rules/writing_styles">02_Prompts_and_Rules/writing_styles (写作风格)</option>
-            <option value="02_Prompts_and_Rules/task_templates">02_Prompts_and_Rules/task_templates (任务模板)</option>
-            <option value="02_Prompts_and_Rules/system_prompts">02_Prompts_and_Rules/system_prompts (系统角色提示词)</option>
-            <option value="03_Code_and_Snippets/python">03_Code_and_Snippets/python (Python代码)</option>
-            <option value="03_Code_and_Snippets/web_frontend">03_Code_and_Snippets/web_frontend (前端代码)</option>
-            <option value="99_AI_Inbox/new_drafts">99_AI_Inbox/new_drafts (AI草稿箱)</option>
           </select>
         </div>
         <div class="form-group">
@@ -860,6 +849,8 @@
   <!-- Toast Container -->
   <div class="toast-container" id="toastContainer"></div>
 
-  <script src="/app.js"></script>
+  <!-- Unified Knowledge Data Access Layer & App Logic -->
+  <script type="module" src="/src/api/knowledgeApi.js"></script>
+  <script type="module" src="/app.js"></script>
 </body>
 </html>

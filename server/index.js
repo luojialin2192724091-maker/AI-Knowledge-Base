@@ -25,6 +25,7 @@ app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 
 // Static frontend
 app.use(express.static(PUBLIC_DIR));
+app.use('/src', express.static(path.join(ROOT_DIR, 'src')));
 // Static images and PDFs
 app.use('/assets', express.static(path.join(KB_DIR, '05_Assets_and_Images')));
 app.use('/raw_pdfs', express.static(path.join(KB_DIR, '04_PDF_and_References', 'raw_pdfs')));

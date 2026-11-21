@@ -1,4 +1,5 @@
 ﻿// AI Knowledge App Frontend Logic
+import { KnowledgeApi } from '/src/api/knowledgeApi.js';
 
 const CURRENT_VERSION = '1.3.0';
 
@@ -415,7 +416,8 @@ async function initStatus() {
 
 // 2. Render Tree
 function renderTreeNode(node, query = '') {
-  if (node.type === 'directory') {
+  const isFolder = node.type === 'folder' || node.type === 'directory';
+  if (isFolder) {
     const wrapper = document.createElement('div');
     wrapper.className = 'tree-node';
 
@@ -432,11 +434,13 @@ function renderTreeNode(node, query = '') {
     childrenContainer.style.paddingLeft = '14px';
 
     let hasMatch = false;
-    for (const child of node.children) {
-      const childEl = renderTreeNode(child, query);
-      if (childEl) {
-        childrenContainer.appendChild(childEl);
-        hasMatch = true;
+    if (node.children && Array.isArray(node.children)) {
+      for (const child of node.children) {
+        const childEl = renderTreeNode(child, query);
+        if (childEl) {
+          childrenContainer.appendChild(childEl);
+          hasMatch = true;
+        }
       }
     }
 
@@ -460,24 +464,26 @@ function renderTreeNode(node, query = '') {
       return null;
     }
 
+    const targetPath = node.path || node.relPath || node.name;
     const itemEl = document.createElement('div');
-    itemEl.className = `tree-file-item ${node.relPath === currentPath ? 'active' : ''}`;
+    itemEl.className = `tree-file-item ${targetPath === currentPath ? 'active' : ''}`;
     
-    let icon = '📄';
-    if (node.ext === '.pdf') icon = '📕';
-    else if (['.png', '.jpg', '.jpeg', '.svg'].includes(node.ext)) icon = '🖼️';
-    else if (['.py', '.js', '.sh'].includes(node.ext)) icon = '💻';
+    const ext = node.ext || (node.name.includes('.') ? ('.' + node.name.split('.').pop()) : '');
+    let icon = '📝';
+    if (node.type === 'pdf' || ext === '.pdf') icon = '📕';
+    else if (node.type === 'image' || ['.png', '.jpg', '.jpeg', '.svg', '.webp'].includes(ext)) icon = '🖼️';
+    else if (node.type === 'code' || ['.py', '.js', '.ts', '.css', '.html', '.sh', '.json'].includes(ext)) icon = '💻';
 
     itemEl.innerHTML = `
       <div class="file-name-group">
         <span>${icon}</span>
         <span title="${node.name}">${node.name}</span>
       </div>
-      <span class="file-ext-badge">${node.ext.replace('.', '')}</span>
+      <span class="file-ext-badge">${ext.replace('.', '') || 'DOC'}</span>
     `;
 
     itemEl.onclick = () => {
-      loadFile(node.relPath);
+      loadFile(targetPath);
       closeMobileSidebar();
       const dockTreePanel = document.getElementById('dockTreePanel');
       if (dockTreePanel) dockTreePanel.style.display = 'none';
@@ -509,7 +515,24 @@ function renderAllTrees(query = '') {
 }
 
 async function loadTree(query = '') {
-  // Offline-first: try loading cached tree immediately to eliminate loading lag
+  const treeContainers = [
+    document.getElementById('fileTreeContainer'),
+    document.getElementById('dockTreeBody')
+  ].filter(Boolean);
+
+  // Loading skeleton state
+  if (!treeData || treeData.length === 0) {
+    treeContainers.forEach(container => {
+      container.innerHTML = `
+        <div class="data-loading-box">
+          <div class="loading-spinner"></div>
+          <span>正在加载知识库目录树...</span>
+        </div>
+      `;
+    });
+  }
+
+  // Offline-first cache fallback
   const cachedTreeStr = localStorage.getItem('ai_kb_cached_tree');
   if (cachedTreeStr && (!treeData || treeData.length === 0)) {
     try {
@@ -524,9 +547,10 @@ async function loadTree(query = '') {
   }
 
   try {
-    const tree = await StorageDriver.getTree();
-    if (tree && Array.isArray(tree)) {
-      treeData = tree;
+    // Call unified KnowledgeApi
+    const res = await KnowledgeApi.getFileTree(query);
+    if (res && res.code === 200 && Array.isArray(res.data)) {
+      treeData = res.data;
       localStorage.setItem('ai_kb_cached_tree', JSON.stringify(treeData));
       renderAllTrees(query);
       if (typeof refreshShelfWithTree === 'function') {
@@ -534,7 +558,7 @@ async function loadTree(query = '') {
       }
     }
   } catch (err) {
-    console.warn('Failed to load tree:', err.message);
+    console.warn('Failed to load tree via KnowledgeApi:', err.message);
   }
 }
 
@@ -544,7 +568,7 @@ async function loadFile(relPath) {
     if (!confirm('当前文档有未保存的修改，确定要切换吗？')) return;
   }
 
-  // Offline cache display for instant startup without waiting for Render spin-up
+  // Offline cache display for instant startup without waiting
   const cachedDoc = localStorage.getItem(`ai_kb_doc_${relPath}`);
   if (cachedDoc && (!currentContent || currentPath !== relPath)) {
     currentPath = relPath;
@@ -558,43 +582,65 @@ async function loadFile(relPath) {
     updatePreview();
   }
 
+  // Visual Loading indicator in preview area
+  if (previewContent && (!cachedDoc || currentPath !== relPath)) {
+    previewContent.innerHTML = `
+      <div class="data-loading-box">
+        <div class="loading-spinner"></div>
+        <span>正在读取文档内容 [${relPath}]...</span>
+      </div>
+    `;
+  }
+
   try {
-    const data = await StorageDriver.readFile(relPath);
-    if (!data.success) {
-      showToast(data.error || '无法读取文件', 'error');
+    // Phase 08: Unified KnowledgeApi asynchronous data fetch
+    const res = await KnowledgeApi.getDocument(relPath);
+    if (!res || res.code !== 200 || !res.data) {
+      showToast(res?.message || '无法读取文件', 'error');
       return;
     }
 
-    currentPath = relPath;
-    addRecentDoc(relPath);
-    if (currentFileName) currentFileName.textContent = data.name;
-    if (breadcrumbArea) breadcrumbArea.innerHTML = `<span>知识库</span> <span>/</span> <span class="current">${relPath}</span>`;
+    const doc = res.data;
+    currentPath = doc.path;
+    addRecentDoc(currentPath);
+    const fileName = currentPath.split('/').pop() || currentPath;
+    if (currentFileName) currentFileName.textContent = fileName;
+    if (breadcrumbArea) breadcrumbArea.innerHTML = `<span>知识库</span> <span>/</span> <span class="current">${currentPath}</span>`;
 
     // Highlight active in tree
     document.querySelectorAll('.tree-file-item').forEach(el => el.classList.remove('active'));
     document.querySelectorAll('.tree-file-item').forEach(el => {
-      if (el.textContent.includes(data.name)) el.classList.add('active');
+      if (el.textContent.includes(fileName)) el.classList.add('active');
     });
 
-    if (data.binary) {
+    if (doc.type === 'pdf') {
       if (fileEditor) {
-        fileEditor.value = `[二进制/媒体文件]: ${data.name}\n路径: ${data.path}\n预览地址: ${data.url}`;
+        fileEditor.value = `[PDF 文献文档]: ${fileName}\n路径: ${doc.path}\n预览地址: ${doc.fileUrl || '/raw_pdfs/' + fileName}`;
         fileEditor.disabled = true;
       }
       if (previewContent) {
-        if (data.ext === '.pdf') {
-          previewContent.innerHTML = `
-            <h2>📕 PDF 文件预览</h2>
-            <p>文件已存储在：<code>${data.path}</code></p>
-            <iframe src="${data.url}" style="width:100%; height:600px; border:1px solid var(--border-color); border-radius:8px;"></iframe>
-          `;
-        } else {
-          previewContent.innerHTML = `
-            <h2>🖼️ 图片预览</h2>
-            <p>相对引用路径：<code>../${data.path}</code></p>
-            <img src="${data.url}" style="max-width:100%; border-radius:8px;" />
-          `;
-        }
+        previewContent.innerHTML = `
+          <h2>📕 PDF 文件预览</h2>
+          <p>文件已存储在：<code>${doc.path}</code></p>
+          <iframe src="${doc.fileUrl || '/raw_pdfs/' + fileName}" style="width:100%; height:600px; border:1px solid var(--border-color); border-radius:8px;"></iframe>
+        `;
+      }
+      isDirty = false;
+      updateSaveIndicator();
+      return;
+    }
+
+    if (doc.type === 'image') {
+      if (fileEditor) {
+        fileEditor.value = `[图片媒体文件]: ${fileName}\n路径: ${doc.path}\n预览地址: ${doc.fileUrl || '/assets/' + fileName}`;
+        fileEditor.disabled = true;
+      }
+      if (previewContent) {
+        previewContent.innerHTML = `
+          <h2>🖼️ 图片预览</h2>
+          <p>相对引用路径：<code>../${doc.path}</code></p>
+          <img src="${doc.fileUrl || '/assets/' + fileName}" style="max-width:100%; border-radius:8px;" />
+        `;
       }
       isDirty = false;
       updateSaveIndicator();
@@ -603,10 +649,10 @@ async function loadFile(relPath) {
 
     if (fileEditor) {
       fileEditor.disabled = false;
-      currentContent = data.content;
+      currentContent = doc.content || '';
       fileEditor.value = currentContent;
       try {
-        localStorage.setItem(`ai_kb_doc_${relPath}`, data.content);
+        localStorage.setItem(`ai_kb_doc_${relPath}`, currentContent);
       } catch (e) {}
     }
     isDirty = false;
@@ -617,11 +663,7 @@ async function loadFile(relPath) {
       setMobileView('preview');
     }
   } catch (err) {
-    showToast('未能连接到知识库服务器', 'error');
-    if (window.innerWidth <= 820) {
-      setMobileView('preview');
-      renderConnectionGuideCard();
-    }
+    showToast('未能连接到知识库服务: ' + err.message, 'error');
   }
 }
 
@@ -629,8 +671,8 @@ async function loadFile(relPath) {
 async function deleteDocument(relPath) {
   if (!relPath) return;
   const fileName = relPath.split('/').pop();
-  if (fileName === 'INDEX.md') {
-    showToast('知识库根索引 INDEX.md 是核心文件，不可删除', 'warning');
+  if (fileName === 'INDEX.md' || fileName === 'AGENTS.md') {
+    showToast(`知识库根文件 ${fileName} 是系统核心，不可删除`, 'warning');
     return;
   }
 
@@ -638,8 +680,8 @@ async function deleteDocument(relPath) {
   if (!confirmed) return;
 
   try {
-    const data = await StorageDriver.deleteFile(relPath);
-    if (data.success) {
+    const res = await KnowledgeApi.deleteDocument(relPath);
+    if (res && res.code === 200) {
       showToast(`已成功删除文档：${fileName}`);
       try {
         localStorage.removeItem(`ai_kb_doc_${relPath}`);
@@ -647,7 +689,7 @@ async function deleteDocument(relPath) {
 
       // Close detail sheet if open
       if (typeof closeDetailSheet === 'function') {
-        closeDetailSheet();
+        closeDetailSheet(true);
       }
 
       // Smooth 3D shelf index safe adjust
@@ -666,7 +708,7 @@ async function deleteDocument(relPath) {
         await loadFile('INDEX.md');
       }
     } else {
-      showToast(data.error || '删除失败', 'error');
+      showToast(res?.message || '删除失败', 'error');
     }
   } catch (err) {
     showToast('删除请求发生异常: ' + err.message, 'error');
@@ -913,7 +955,6 @@ function addRecentDoc(relPath) {
   list.unshift(relPath);
   saveRecentDocs(list);
   renderRecentTabs();
-  initShelfEngine();
 }
 
 function removeRecentDoc(relPath, e) {
@@ -923,7 +964,6 @@ function removeRecentDoc(relPath, e) {
   if (list.length === 0) list = ['INDEX.md'];
   saveRecentDocs(list);
   renderRecentTabs();
-  initShelfEngine();
   if (currentPath === relPath) {
     loadFile(list[0]);
   }
@@ -1067,15 +1107,16 @@ async function saveFile() {
   if (!fileEditor || fileEditor.disabled) return;
   try {
     if (saveIndicator) saveIndicator.textContent = '保存中...';
-    const data = await StorageDriver.writeFile(currentPath, fileEditor.value);
-    if (data.success) {
+    // Phase 08: Unified KnowledgeApi asynchronous save
+    const res = await KnowledgeApi.saveDocument(currentPath, fileEditor.value);
+    if (res && res.code === 200) {
       currentContent = fileEditor.value;
       isDirty = false;
       updateSaveIndicator();
       showToast('文件保存成功！本地磁盘已同步写入');
       loadTree(searchInput ? searchInput.value : '');
     } else {
-      showToast(data.error || '保存失败', 'error');
+      showToast(res?.message || '保存失败', 'error');
       if (saveIndicator) saveIndicator.textContent = '保存出错';
     }
   } catch (err) {
@@ -1366,6 +1407,34 @@ function setupAiBridge() {
   const btnSaveAiDraft = document.getElementById('btnSaveAiDraft');
   const btnOverwriteCurrent = document.getElementById('btnOverwriteCurrent');
 
+  // Dynamically load AI prompt presets from KnowledgeApi
+  async function loadPromptChips() {
+    const wrapper = document.getElementById('aiPromptChipsWrapper');
+    if (!wrapper) return;
+    try {
+      const res = await KnowledgeApi.getAiPrompts();
+      if (res && res.code === 200 && Array.isArray(res.data)) {
+        wrapper.innerHTML = res.data.map(p => 
+          `<span class="prompt-chip" data-prompt="${p.prompt}">${p.label || p.title}</span>`
+        ).join('');
+
+        wrapper.querySelectorAll('.prompt-chip').forEach(chip => {
+          chip.onclick = () => {
+            const promptInput = document.getElementById('aiPromptCustom');
+            if (promptInput) {
+              promptInput.value = chip.getAttribute('data-prompt');
+              promptInput.focus();
+            }
+          };
+        });
+      }
+    } catch (e) {
+      console.warn('Failed to load AI prompt chips via KnowledgeApi:', e);
+    }
+  }
+
+  loadPromptChips();
+
   if (tabPackage && tabWriteback) {
     tabPackage.onclick = () => {
       tabPackage.classList.add('active');
@@ -1393,24 +1462,25 @@ function setupAiBridge() {
       try {
         const promptInput = document.getElementById('aiPromptCustom');
         const userPrompt = promptInput ? promptInput.value.trim() : '';
-        const res = await safeFetch(apiUrl('/api/ai/package'), {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            paths: [currentPath],
-            userPrompt
-          })
-        });
-        const data = await res.json();
-        if (data.success) {
-          await navigator.clipboard.writeText(data.context);
+        btnCopyAiContext.disabled = true;
+        btnCopyAiContext.textContent = '打包中...';
+
+        // Phase 08: Unified KnowledgeApi context packaging
+        const res = await KnowledgeApi.packageAiContext([currentPath], userPrompt);
+        btnCopyAiContext.disabled = false;
+        btnCopyAiContext.textContent = '📋 打包并复制上下文';
+
+        if (res && res.code === 200 && res.data) {
+          await navigator.clipboard.writeText(res.data.context);
           showToast('已复制完整 Context！可直接粘贴进 DeepSeek/豆包等');
           closeModal('aiBridgeModal');
         } else {
-          showToast('打包失败: ' + data.error, 'error');
+          showToast(res?.message || '打包失败', 'error');
         }
       } catch (err) {
-        showToast('打包上下文失败', 'error');
+        btnCopyAiContext.disabled = false;
+        btnCopyAiContext.textContent = '📋 打包并复制上下文';
+        showToast('打包上下文失败: ' + err.message, 'error');
       }
     };
   }
@@ -1425,36 +1495,34 @@ function setupAiBridge() {
     const titleInput = document.getElementById('aiDraftTitle');
     const title = (titleInput && titleInput.value.trim()) || 'AI回复草稿';
     const modelInput = document.getElementById('aiModelName');
-    const aiModel = (modelInput && modelInput.value.trim()) || '外部AI助手';
+    const aiModel = (modelInput && modelInput.value.trim()) || 'DeepSeek-R1';
 
     try {
-      const res = await safeFetch(apiUrl('/api/ai/writeback'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          content,
-          mode,
-          targetPath: currentPath,
-          title,
-          aiModel
-        })
-      });
-      const data = await res.json();
-      if (data.success) {
-        showToast(mode === 'overwrite' ? '已成功覆盖当前文档！' : `已存入草稿箱: ${data.savedPath}`);
-        closeModal('aiBridgeModal');
-        if (respArea) respArea.value = '';
-        loadTree();
-        if (mode === 'overwrite') {
-          loadFile(currentPath);
+      if (mode === 'overwrite') {
+        const res = await KnowledgeApi.saveDocument(currentPath, content);
+        if (res && res.code === 200) {
+          showToast('已成功覆盖当前文档！');
+          closeModal('aiBridgeModal');
+          if (respArea) respArea.value = '';
+          await loadTree();
+          await loadFile(currentPath);
         } else {
-          loadFile(data.savedPath);
+          showToast(res?.message || '覆盖保存失败', 'error');
         }
       } else {
-        showToast('入库失败: ' + data.error, 'error');
+        const res = await KnowledgeApi.saveAiDraft(title, content, aiModel);
+        if (res && res.code === 200) {
+          showToast(res.message);
+          closeModal('aiBridgeModal');
+          if (respArea) respArea.value = '';
+          await loadTree();
+          await loadFile(res.data.savedPath);
+        } else {
+          showToast(res?.message || '入库草稿箱失败', 'error');
+        }
       }
     } catch (err) {
-      showToast('回写入库网络异常', 'error');
+      showToast('回写入库网络异常: ' + err.message, 'error');
     }
   }
 
@@ -1470,34 +1538,45 @@ function setupAiBridge() {
 
 // 11. Image Upload Helper
 async function uploadImageFile(file, desc = '', tags = '') {
-  const formData = new FormData();
-  formData.append('image', file);
-  formData.append('description', desc);
-  formData.append('tags', tags);
-
   try {
     showToast('正在上传图片并登记索引...', 'success');
-    const res = await safeFetch(apiUrl('/api/upload/image'), {
-      method: 'POST',
-      body: formData
-    });
-    const data = await res.json();
-    if (data.success) {
-      insertAtCursor(`\n${data.markdownSnippet}\n`);
+    const res = await KnowledgeApi.uploadFile(file, desc, tags);
+    if (res && res.code === 200 && res.data) {
+      insertAtCursor(`\n${res.data.markdownSnippet}\n`);
       showToast('图片上传成功并已插入光标处！');
       loadTree();
     } else {
-      showToast(data.error || '图片上传失败', 'error');
+      showToast(res?.message || '图片上传失败', 'error');
     }
   } catch (err) {
-    showToast('图片上传出错', 'error');
+    showToast('图片上传出错: ' + err.message, 'error');
   }
 }
 
 // 12. Setup Modals & Buttons
 function setupModals() {
+  // Dynamically load folder options from KnowledgeApi
+  async function populateFolderOptions() {
+    const folderEl = document.getElementById('newDocFolder');
+    if (!folderEl) return;
+    try {
+      const res = await KnowledgeApi.getFolderOptions();
+      if (res && res.code === 200 && Array.isArray(res.data)) {
+        folderEl.innerHTML = res.data.map(f => `<option value="${f}">${f}</option>`).join('');
+      }
+    } catch (e) {
+      console.warn('Failed to load folder options via KnowledgeApi:', e);
+    }
+  }
+  populateFolderOptions();
+
   const btnNewDoc = document.getElementById('btnNewDoc');
-  if (btnNewDoc) btnNewDoc.onclick = () => openModal('newDocModal');
+  if (btnNewDoc) {
+    btnNewDoc.onclick = () => {
+      populateFolderOptions();
+      openModal('newDocModal');
+    };
+  }
 
   const btnConfirmCreateDoc = document.getElementById('btnConfirmCreateDoc');
   if (btnConfirmCreateDoc) {
@@ -1511,34 +1590,37 @@ function setupModals() {
         return;
       }
       if (!filename.endsWith('.md')) filename += '.md';
-      const relPath = `${folder}/${filename}`;
       const descInput = document.getElementById('newDocDesc');
       const desc = descInput ? descInput.value.trim() : '';
       const contentInput = document.getElementById('newDocContent');
       const customContent = contentInput ? contentInput.value.trim() : '';
 
-      const docTitle = filename.replace('.md', '').replace(/_/g, ' ');
-      const today = new Date().toISOString().slice(0, 10);
-      const initialMarkdown = customContent || `# ${docTitle}\n\n> 归属目录：\`${folder}\`\n> 文档说明：${desc || '暂无详细描述'}\n> 创建时间：${today}\n\n在这里开始记录您的思考与知识内容...`;
-
       try {
-        const data = await StorageDriver.writeFile(relPath, initialMarkdown);
-        if (data.success) {
+        btnConfirmCreateDoc.disabled = true;
+        btnConfirmCreateDoc.textContent = '创建中...';
+        // Phase 08: Unified KnowledgeApi document creation
+        const res = await KnowledgeApi.createDocument(folder, filename, customContent, desc);
+        btnConfirmCreateDoc.disabled = false;
+        btnConfirmCreateDoc.textContent = '创建并打开';
+
+        if (res && res.code === 200) {
           closeModal('newDocModal');
           if (fileInput) fileInput.value = '';
           if (descInput) descInput.value = '';
           if (contentInput) contentInput.value = '';
-          showToast('新建文档成功！');
+          showToast(`新建文档成功：${res.data.path}`);
           await loadTree();
           if (typeof refreshShelfWithTree === 'function') {
             refreshShelfWithTree();
           }
-          await loadFile(relPath);
+          await loadFile(res.data.path);
           setViewMode('split');
         } else {
-          showToast(data.error || '新建失败', 'error');
+          showToast(res?.message || '新建失败', 'error');
         }
       } catch (e) {
+        btnConfirmCreateDoc.disabled = false;
+        btnConfirmCreateDoc.textContent = '创建并打开';
         showToast('新建失败: ' + e.message, 'error');
       }
     };
@@ -1595,27 +1677,21 @@ function setupModals() {
         showToast('请选择 PDF 文件', 'error');
         return;
       }
-      const formData = new FormData();
-      formData.append('pdf', fileInput.files[0]);
 
       try {
         showToast('正在上传并自动解析 PDF 为纯文本 Markdown...', 'success');
-        const res = await safeFetch(apiUrl('/api/upload/pdf'), {
-          method: 'POST',
-          body: formData
-        });
-        const data = await res.json();
-        if (data.success) {
-          showToast('PDF 自动提取成功！已生成对应 Markdown');
+        const res = await KnowledgeApi.uploadFile(fileInput.files[0], 'PDF 文献参考', 'pdf,reference');
+        if (res && res.code === 200 && res.data) {
+          showToast('PDF 上传并登记索引成功！');
           closeModal('uploadPdfModal');
           fileInput.value = '';
           await loadTree();
-          loadFile(data.parsedMdPath);
+          loadFile(res.data.path);
         } else {
-          showToast(data.error || 'PDF 解析遇到问题', 'error');
+          showToast(res?.message || 'PDF 解析遇到问题', 'error');
         }
       } catch (err) {
-        showToast('PDF 上传发生错误', 'error');
+        showToast('PDF 上传发生错误: ' + err.message, 'error');
       }
     };
   }
@@ -1930,7 +2006,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   setupExportCenter();
   setupPromptChips();
   renderRecentTabs();
-  initShelfEngine();
+  await initShelfEngine();
 
   const btnToggleTocEl = document.getElementById('btnToggleToc');
   if (btnToggleTocEl) btnToggleTocEl.onclick = toggleToc;
@@ -1975,355 +2051,9 @@ window.addEventListener('DOMContentLoaded', async () => {
 // LEON VASARI CURVED VHS ARCHIVE & 3D SHELF ENGINE FOR KNOWLEDGE BASE
 // =========================================================================
 
-const SAMPLE_ARCHIVE_FILMS = [
-  {
-    id: 0,
-    path: "INDEX.md",
-    year: 2026,
-    title: "Global Knowledge Index",
-    jpTitle: "知識蓄積",
-    romaji: "Chishiki Chikuseki",
-    category: "INDEX ROOT / ARCHIVE",
-    ext: ".md",
-    size: "2.4 KB",
-    palette: ["#1F3FB0", "#E67E22", "#FDFEFE"],
-    accent: "#F1C40F",
-    synopsis: "AI Universal Knowledge Base global root catalog. Connects all notes, system rules, prompts, code snippets, and PDF reference architectures in one unified offline-first archive.",
-    note: "Master index node. Preserved with dual-column real-time editor and AI Bridge integration.",
-  },
-  {
-    id: 1,
-    path: "01_Notes_and_Docs/Markdown_Syntax_Guide.md",
-    year: 1957,
-    title: "Throne of Blood",
-    jpTitle: "蜘蛛巣城",
-    romaji: "Kumonosu-jō",
-    category: "01_NOTES_AND_DOCS",
-    ext: ".md",
-    size: "3.8 KB",
-    palette: ["#2C2926", "#8A1C14", "#D5CEBF"],
-    accent: "#C0392B",
-    synopsis: "In a foggy samurai wasteland, warrior Washizu is tempted by a forest spirit prophesying his ascendancy to spider-web castle. A monumental transposition of Macbeth through the austere ritualism of Noh theater.",
-    note: "Transferred from master 1-inch tape stock. The climax of live arrows whistling toward Mifune is cinema at its most perilous and visceral."
-  },
-  {
-    id: 2,
-    path: "01_Notes_and_Docs/Team_Collaboration_Rules.md",
-    year: 1960,
-    title: "Cruel Story of Youth",
-    jpTitle: "青春残酷物語",
-    romaji: "Seishun Zankoku Monogatari",
-    category: "01_NOTES_AND_DOCS",
-    ext: ".md",
-    size: "4.2 KB",
-    palette: ["#4A0E0E", "#D35400", "#F5EEF8"],
-    accent: "#F39C12",
-    synopsis: "Two alienated young rebels extort wealthy drivers across neon-lit Tokyo in a nihilistic spiral of raw sexual desire and existential rebellion that announced the birth of Japan's cinematic New Wave.",
-    note: "First commercial widescreen color release from Shochiku's Nouvelle Vague era. Vibrant reds cut through gritty asphalt tones."
-  },
-  {
-    id: 3,
-    path: "02_Prompts_and_Rules/AI_System_Prompt_Standard.md",
-    year: 1962,
-    title: "Harakiri",
-    jpTitle: "切腹",
-    romaji: "Seppuku",
-    category: "02_PROMPTS_AND_RULES",
-    ext: ".md",
-    size: "5.1 KB",
-    palette: ["#141414", "#7B241C", "#E5E7E9"],
-    accent: "#922B21",
-    synopsis: "An aging rōnin arrives at the gate of the Iyi clan requesting permission to commit ritual suicide on their courtyard, setting in motion an unsparing deconstruction of feudal hypocrisy and bushido.",
-    note: "Tatsuya Nakadai's commanding performance is matched by Toru Takemitsu's piercing biwa score. Masterful geometric composition."
-  },
-  {
-    id: 4,
-    path: "02_Prompts_and_Rules/Code_Review_Instruction.md",
-    year: 1964,
-    title: "Woman in the Dunes",
-    jpTitle: "砂の女",
-    romaji: "Suna no Onna",
-    category: "02_PROMPTS_AND_RULES",
-    ext: ".md",
-    size: "3.5 KB",
-    palette: ["#5D4037", "#C59B27", "#F7F9F9"],
-    accent: "#2C3E50",
-    synopsis: "An entomologist on an expedition is trapped by villagers in an inescapable sand pit with a solitary widow, forced to shovel the relentless cascading grains to survive each night.",
-    note: "Adapted from Kobo Abe's masterpiece. The macro photography of sand cascading over skin remains an extraordinary sensory feat."
-  },
-  {
-    id: 5,
-    path: "03_Code_and_Snippets/python_rag_pipeline.py",
-    year: 1964,
-    title: "Pale Flower",
-    jpTitle: "乾いた花",
-    romaji: "Kawaita hana",
-    category: "03_CODE_AND_SNIPPETS",
-    ext: ".py",
-    size: "6.8 KB",
-    palette: ["#0E1620", "#117A65", "#EAECEE"],
-    accent: "#16A085",
-    synopsis: "Freshly released from prison, hardened gangster Muraki falls into the orbit of a mysterious young woman with a reckless appetite for high-stakes illegal gambling and fatal thrills.",
-    note: "One of the most stylish yakuza films ever filmed. The rhythmic snapping of the hanafuda cards serves as the film's beating heart."
-  },
-  {
-    id: 6,
-    path: "03_Code_and_Snippets/docker-compose.yml",
-    year: 1966,
-    title: "Tokyo Drifter",
-    jpTitle: "東京流れ者",
-    romaji: "Tōkyō nagaremono",
-    category: "03_CODE_AND_SNIPPETS",
-    ext: ".yml",
-    size: "2.1 KB",
-    palette: ["#132B82", "#E67E22", "#FDFEFE"],
-    accent: "#F1C40F",
-    synopsis: "Tetsuya Hondo wanders through a hyper-saturated, surreal Tokyo in a powder-blue suit. When his gang disbands, rival factions hunt him across snowy trainyards and pop-art nightclubs.",
-    note: "The signature jewel of the Vasari archive. Suzuki was fired by Nikkatsu for making films that 'made no sense and made no money'—which made it immortal."
-  },
-  {
-    id: 7,
-    path: "04_PDF_and_References/System_Architecture_2026.pdf",
-    year: 1966,
-    title: "The Face of Another",
-    jpTitle: "他人の顔",
-    romaji: "Tanin no kao",
-    category: "04_PDF_AND_REFERENCES",
-    ext: ".pdf",
-    size: "18.4 KB",
-    palette: ["#1C2833", "#566573", "#D5D8DC"],
-    accent: "#16A085",
-    synopsis: "After an industrial accident disfigures his face, a businessman is fitted with a lifelike prosthetic mask that gradually begins to warp his morality and psychological identity.",
-    note: "A chilling probe into identity and modern alienation. The clinical glass laboratory set created by Arata Isozaki is historic."
-  },
-  {
-    id: 8,
-    path: "05_Daily_Logs_and_Inbox/2026-11-20_Update_Log.md",
-    year: 1967,
-    title: "Branded to Kill",
-    jpTitle: "殺しの烙印",
-    romaji: "Koroshi no rakuin",
-    category: "05_DAILY_LOGS",
-    ext: ".md",
-    size: "3.2 KB",
-    palette: ["#23122B", "#9B59B6", "#FADBD8"],
-    accent: "#E74C3C",
-    synopsis: "The underworld's No. 3 hitman—obsessed with the scent of boiling rice—botches an assassination when a butterfly lands on his rifle scope, making him the hunted prey of the phantom No. 1.",
-    note: "A hallucination of jazz, butterfly corpses, and erotic decay. Preserved in its original Nikkatsu Video cassette jacket."
-  },
-  {
-    id: 9,
-    path: "01_Notes_and_Docs/Design_Philosophy.md",
-    year: 1969,
-    title: "Funeral Parade of Roses",
-    jpTitle: "薔薇の葬列",
-    romaji: "Bara no Sōretsu",
-    category: "01_NOTES_AND_DOCS",
-    ext: ".md",
-    size: "4.0 KB",
-    palette: ["#49140E", "#C0392B", "#F5EEF8"],
-    accent: "#FADBD8",
-    synopsis: "A fearless, kaleidoscopic plunge into the trans counterculture of late-1960s Shinjuku, re-imagining the Oedipus myth through jump cuts, interviews, and pop-art shockwaves.",
-    note: "A direct inspiration for Stanley Kubrick's A Clockwork Orange. Matsumoto's formal daring remains incendiary."
-  },
-  {
-    id: 10,
-    path: "02_Prompts_and_Rules/Markdown_Export_Standards.md",
-    year: 1971,
-    title: "Silence",
-    jpTitle: "沈黙",
-    romaji: "Chinmoku",
-    category: "02_PROMPTS_AND_RULES",
-    ext: ".md",
-    size: "3.7 KB",
-    palette: ["#0E3E21", "#52BE80", "#EAEDED"],
-    accent: "#F39C12",
-    synopsis: "Portuguese Jesuit missionaries secretly land in 17th-century feudal Japan to investigate rumors of apostasy among their flock during fierce Tokugawa persecution of Christians.",
-    note: "Scripted in collaboration with novelist Shūsaku Endō. Cinematography by Kazuo Miyagawa captures the desolate coastal cliffs."
-  },
-  {
-    id: 11,
-    path: "03_Code_and_Snippets/offline_sync_engine.js",
-    year: 1972,
-    title: "Lone Wolf and Cub: Sword of Vengeance",
-    jpTitle: "子連れ狼",
-    romaji: "Kozure Ōkami",
-    category: "03_CODE_AND_SNIPPETS",
-    ext: ".js",
-    size: "5.4 KB",
-    palette: ["#4C110B", "#B03A2E", "#F9EBEA"],
-    accent: "#F39C12",
-    synopsis: "Disgraced Shogunate executioner Ogami Ittō traverses Japan pushing his infant son Daigoro in a weaponized pram, cutting down assassins for hire on the demon road to Meifumadō.",
-    note: "The benchmark of cinematic kineticism. The rhythmic clack of the bamboo wheels and crimson spraying geysers defined 1970s exploitation."
-  },
-  {
-    id: 12,
-    path: "01_Notes_and_Docs/Knowledge_Base_Handbook.md",
-    year: 1973,
-    title: "Battles Without Honor and Humanity",
-    jpTitle: "仁義なき戦い",
-    romaji: "Jingi Naki Tatakai",
-    category: "01_NOTES_AND_DOCS",
-    ext: ".md",
-    size: "4.8 KB",
-    palette: ["#17202A", "#7F8C8D", "#EAECEE"],
-    accent: "#E74C3C",
-    synopsis: "In the post-WWII rubble of Hiroshima, an ex-soldier is drawn into the brutal, factional street warfare of yakuza syndicates as old codes of bushido collapse into ruthless greed.",
-    note: "Kinji Fukasaku's handheld camera and documentary realism shattered romantic yakuza myths forever."
-  },
-  {
-    id: 13,
-    path: "02_Prompts_and_Rules/AI_Bridge_Standard_Protocol.md",
-    year: 1974,
-    title: "Pastoral: To Die in the Country",
-    jpTitle: "田園に死す",
-    romaji: "Denen ni shisu",
-    category: "02_PROMPTS_AND_RULES",
-    ext: ".md",
-    size: "3.9 KB",
-    palette: ["#3E1E47", "#8E44AD", "#F4ECF7"],
-    accent: "#E67E22",
-    synopsis: "An avant-garde filmmaker confronts the romanticized memories of his rural childhood beneath the ominous Mount Osore, meeting his younger self in a hall of mirrors.",
-    note: "Shūji Terayama's hallucinatory autobiographical carnival of circus freaks, clocks, and spectral mothers."
-  },
-  {
-    id: 14,
-    path: "03_Code_and_Snippets/fast_markdown_compiler.rs",
-    year: 1975,
-    title: "The Bullet Train",
-    jpTitle: "新幹線大爆破",
-    romaji: "Shinkansen Daibakuha",
-    category: "03_CODE_AND_SNIPPETS",
-    ext: ".rs",
-    size: "8.2 KB",
-    palette: ["#154360", "#2980B9", "#EBF5FB"],
-    accent: "#E67E22",
-    synopsis: "A bomb is planted on Shinkansen Hikari 109, engineered to detonate if the train slows below 80 km/h. Ken Takakura plays the tragic mastermind holding Tokyo hostage.",
-    note: "The ultimate 1970s disaster suspense thriller. Later adapted into Hollywood's Speed."
-  },
-  {
-    id: 15,
-    path: "04_PDF_and_References/Cloud_Deploy_Manual.pdf",
-    year: 1977,
-    title: "House",
-    jpTitle: "ハウス",
-    romaji: "Hausu",
-    category: "04_PDF_AND_REFERENCES",
-    ext: ".pdf",
-    size: "24.0 KB",
-    palette: ["#5B1446", "#C0392B", "#FADBD8"],
-    accent: "#F1C40F",
-    synopsis: "Seven high school girls spend summer vacation at a secluded country mansion that devours them one by one through pianos, grandfather clocks, and mattress springs.",
-    note: "Nobuhiko Obayashi's pop-art haunted house masterpiece. Pure sensory delirium and comic book collage."
-  },
-  {
-    id: 16,
-    path: "05_Daily_Logs_and_Inbox/Weekly_Digest.md",
-    year: 1979,
-    title: "Vengeance Is Mine",
-    jpTitle: "復讐するは我にあり",
-    romaji: "Fukushū Suru wa Ware ni Ari",
-    category: "05_DAILY_LOGS",
-    ext: ".md",
-    size: "4.5 KB",
-    palette: ["#1B2631", "#34495E", "#D5D8DC"],
-    accent: "#C0392B",
-    synopsis: "Based on the true spree of con artist and serial killer Iwao Enokizu, who outwitted thousands of police across Japan during a 78-day manhunt.",
-    note: "Ken Ogata delivers a tour-de-force portrait of amoral cunning. Directed with chilling detachment by Shōhei Imamura."
-  },
-  {
-    id: 17,
-    path: "01_Notes_and_Docs/Architecture_RFC.md",
-    year: 1980,
-    title: "Kagemusha",
-    jpTitle: "影武者",
-    romaji: "Kagemusha",
-    category: "01_NOTES_AND_DOCS",
-    ext: ".md",
-    size: "7.1 KB",
-    palette: ["#4A235A", "#922B21", "#FDEDEC"],
-    accent: "#F4D03F",
-    synopsis: "A petty thief is spared from execution to act as the political double for dying warlord Shingen Takeda, swept up in the grandeur and tragedy of Sengoku era battles.",
-    note: "Co-produced with George Lucas and Francis Ford Coppola. Won the Palme d'Or at Cannes."
-  },
-  {
-    id: 18,
-    path: "02_Prompts_and_Rules/Security_Policy.md",
-    year: 1983,
-    title: "The Ballad of Narayama",
-    jpTitle: "楢山節考",
-    romaji: "Narayama bushikō",
-    category: "02_PROMPTS_AND_RULES",
-    ext: ".md",
-    size: "3.6 KB",
-    palette: ["#2E4053", "#117864", "#D1F2EB"],
-    accent: "#E67E22",
-    synopsis: "In a starving remote mountain village governed by unyielding ritual, elders who reach age 70 are carried to the snowy summit of Mount Narayama to die.",
-    note: "Shōhei Imamura's raw, visceral depiction of life stripped of civilizational veneer. Palme d'Or winner."
-  },
-  {
-    id: 19,
-    path: "03_Code_and_Snippets/system_health_checker.sh",
-    year: 1985,
-    title: "Ran",
-    jpTitle: "乱",
-    romaji: "Ran",
-    category: "03_CODE_AND_SNIPPETS",
-    ext: ".sh",
-    size: "4.1 KB",
-    palette: ["#4C110B", "#B7950B", "#FEF9E7"],
-    accent: "#922B21",
-    synopsis: "Aging warlord Hidetora divides his domain among three sons, sparking a cataclysmic fratricidal war that destroys his dynasty in a grand transposition of King Lear.",
-    note: "Kurosawa's crowning color epic. The silent assault on the Third Castle is an unrivaled pinnacle of cinematic battle staging."
-  },
-  {
-    id: 20,
-    path: "01_Notes_and_Docs/Team_Retrospective.md",
-    year: 1985,
-    title: "Tampopo",
-    jpTitle: "タンポポ",
-    romaji: "Tampopo",
-    category: "01_NOTES_AND_DOCS",
-    ext: ".md",
-    size: "3.3 KB",
-    palette: ["#7D6608", "#D4AC0D", "#FEF9E7"],
-    accent: "#27AE60",
-    synopsis: "Two milk-truck drivers help a resolute widow craft the perfect bowl of ramen in an exuberant, sensual 'ramen western' celebrating the erotic and comic pleasures of food.",
-    note: "Juzo Itami's joyous classic. Ken Watanabe and Tsutomu Yamazaki shine with effortless charisma."
-  },
-  {
-    id: 21,
-    path: "03_Code_and_Snippets/database_schema_v2.sql",
-    year: 1989,
-    title: "Tetsuo: The Iron Man",
-    jpTitle: "鉄男",
-    romaji: "Tetsuo",
-    category: "03_CODE_AND_SNIPPETS",
-    ext: ".sql",
-    size: "5.8 KB",
-    palette: ["#17202A", "#2C3E50", "#EAECEE"],
-    accent: "#E74C3C",
-    synopsis: "An ordinary salaryman transforms into a horrific hybrid of flesh and scrap iron after striking a metal fetishist with his car, exploding into industrial cyberpunk mania.",
-    note: "Shinya Tsukamoto shot this ferocious 16mm stop-motion nightmare on zero budget, inventing Japanese cyberpunk cinema."
-  },
-  {
-    id: 22,
-    path: "01_Notes_and_Docs/Knowledge_Base_Roadmap_2027.md",
-    year: 1990,
-    title: "Dreams",
-    jpTitle: "夢",
-    romaji: "Yume",
-    category: "01_NOTES_AND_DOCS",
-    ext: ".md",
-    size: "4.7 KB",
-    palette: ["#0B5345", "#1ABC9C", "#E8F8F5"],
-    accent: "#C0392B",
-    synopsis: "Eight luminous, painterly vignettes exploring Akira Kurosawa's personal reveries: fox weddings, peach orchards, nuclear meltdown, and watermills.",
-    note: "A late-career visual testament to ecological harmony and human folly. Martin Scorsese appears as Van Gogh."
-  }
-];
+// Phase 08: Unified 3D Shelf Documents State (asynchronously populated via KnowledgeApi)
+let shelfDocs = [];
 
-let shelfDocs = [...SAMPLE_ARCHIVE_FILMS];
 let shelfTargetPos = 0;
 let shelfCurrentPos = 0;
 let shelfCurrentIndex = 0;
@@ -2390,11 +2120,11 @@ function refreshShelfWithTree() {
     };
   });
 
-  // If fewer than 20 files, pad with sample classics to preserve full 3D curved bowl depth
-  if (converted.length < 20) {
+  // If fewer than 20 files, pad with items from shelfDocs to preserve full 3D curved bowl depth
+  if (converted.length < 20 && shelfDocs && shelfDocs.length > 0) {
     const padCount = 23 - converted.length;
     for (let i = 0; i < padCount; i++) {
-      const sample = SAMPLE_ARCHIVE_FILMS[i % SAMPLE_ARCHIVE_FILMS.length];
+      const sample = shelfDocs[i % shelfDocs.length];
       converted.push({
         ...sample,
         id: converted.length
@@ -2907,7 +2637,7 @@ function closeDetailSheet(instant = false) {
 }
 
 // Initialize Shelf Engine & Controls
-function initShelfEngine() {
+async function initShelfEngine() {
   const btnShelf = document.getElementById('btnViewShelf');
   if (btnShelf) {
     btnShelf.onclick = () => setViewMode('shelf');
@@ -3085,6 +2815,16 @@ function initShelfEngine() {
       }
     }
   });
+
+  // Phase 08: Unified KnowledgeApi asynchronous shelf fetch
+  try {
+    const shelfRes = await KnowledgeApi.getShelfDocuments();
+    if (shelfRes && shelfRes.code === 200 && Array.isArray(shelfRes.data) && shelfRes.data.length > 0) {
+      shelfDocs = shelfRes.data;
+    }
+  } catch (e) {
+    console.warn('Failed to load shelf items via KnowledgeApi:', e);
+  }
 
   // Initial build
   buildShelfTapes();
@@ -3420,58 +3160,72 @@ function initShelfEngine() {
     return list;
   }
 
-  function renderSearchResults(query) {
+  async function renderSearchResults(query) {
     const container = document.getElementById('dockSearchResults');
     if (!container) return;
     if (!query) {
       container.innerHTML = '<div style="padding:24px 16px;text-align:center;color:var(--text-dim);font-size:13px;">🔍 输入关键词实时搜索知识库全部文档...</div>';
       return;
     }
-    const allFiles = getAllFilesFromTree(treeData);
-    const qLower = query.toLowerCase();
-    const matched = allFiles.filter(f => 
-      f.name.toLowerCase().includes(qLower) || 
-      (f.relPath && f.relPath.toLowerCase().includes(qLower))
-    );
-    if (matched.length === 0) {
-      container.innerHTML = `<div style="padding:24px 16px;text-align:center;color:var(--text-dim);font-size:13px;">未找到匹配 "${query}" 的文档</div>`;
-      return;
-    }
-    container.innerHTML = '';
-    matched.forEach(file => {
-      const item = document.createElement('div');
-      item.className = 'dock-search-result-item';
-      let icon = '📄';
-      if (file.ext === '.pdf') icon = '📕';
-      else if (['.png', '.jpg', '.jpeg', '.svg'].includes(file.ext)) icon = '🖼️';
-      else if (['.py', '.js', '.sh'].includes(file.ext)) icon = '💻';
 
-      // Highlight match in filename
-      const idx = file.name.toLowerCase().indexOf(qLower);
-      let nameHtml = file.name;
-      if (idx >= 0) {
-        const before = file.name.substring(0, idx);
-        const match = file.name.substring(idx, idx + query.length);
-        const after = file.name.substring(idx + query.length);
-        nameHtml = `${before}<span style="color:#60a5fa;text-decoration:underline;">${match}</span>${after}`;
+    // Loading state for asynchronous search
+    container.innerHTML = `
+      <div class="data-loading-box">
+        <div class="loading-spinner sm"></div>
+        <span>正在全文检索知识库...</span>
+      </div>
+    `;
+
+    try {
+      // Phase 08: Unified KnowledgeApi asynchronous search
+      const res = await KnowledgeApi.search(query);
+      if (!res || res.code !== 200 || !Array.isArray(res.data) || res.data.length === 0) {
+        container.innerHTML = `<div style="padding:24px 16px;text-align:center;color:var(--text-dim);font-size:13px;">未找到匹配 "${query}" 的文档</div>`;
+        return;
       }
 
-      item.innerHTML = `
-        <div style="display:flex;align-items:center;gap:10px;overflow:hidden;width:100%;">
-          <span style="font-size:16px;flex-shrink:0;">${icon}</span>
-          <div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;">
-            <div style="font-weight:600;color:#fff;font-size:13px;">${nameHtml}</div>
-            <div style="font-size:11px;color:rgba(255,255,255,0.45);overflow:hidden;text-overflow:ellipsis;">${file.relPath}</div>
+      const matched = res.data;
+      const qLower = query.toLowerCase();
+      container.innerHTML = '';
+      matched.forEach(file => {
+        const item = document.createElement('div');
+        item.className = 'dock-search-result-item';
+        const filePath = file.path || file.relPath || file.name;
+        const fileExt = file.ext || (file.name.includes('.') ? ('.' + file.name.split('.').pop()) : '.md');
+        let icon = '📝';
+        if (file.type === 'pdf' || fileExt === '.pdf') icon = '📕';
+        else if (file.type === 'image' || ['.png', '.jpg', '.jpeg', '.svg', '.webp'].includes(fileExt)) icon = '🖼️';
+        else if (file.type === 'code' || ['.py', '.js', '.ts', '.css', '.html', '.sh', '.json'].includes(fileExt)) icon = '💻';
+
+        // Highlight match in filename
+        const idx = file.name.toLowerCase().indexOf(qLower);
+        let nameHtml = file.name;
+        if (idx >= 0) {
+          const before = file.name.substring(0, idx);
+          const match = file.name.substring(idx, idx + query.length);
+          const after = file.name.substring(idx + query.length);
+          nameHtml = `${before}<span style="color:#60a5fa;text-decoration:underline;">${match}</span>${after}`;
+        }
+
+        item.innerHTML = `
+          <div style="display:flex;align-items:center;gap:10px;overflow:hidden;width:100%;">
+            <span style="font-size:16px;flex-shrink:0;">${icon}</span>
+            <div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;">
+              <div style="font-weight:600;color:#fff;font-size:13px;">${nameHtml}</div>
+              <div style="font-size:11px;color:rgba(255,255,255,0.45);overflow:hidden;text-overflow:ellipsis;">${filePath}</div>
+            </div>
+            <span style="font-size:10px;color:rgba(255,255,255,0.4);text-transform:uppercase;padding:2px 6px;background:rgba(255,255,255,0.06);border-radius:4px;">${fileExt.replace('.', '') || 'DOC'}</span>
           </div>
-          <span style="font-size:10px;color:rgba(255,255,255,0.4);text-transform:uppercase;padding:2px 6px;background:rgba(255,255,255,0.06);border-radius:4px;">${file.ext.replace('.', '')}</span>
-        </div>
-      `;
-      item.onclick = () => {
-        loadFile(file.relPath);
-        closeDockPanel('dockSearchPanel');
-      };
-      container.appendChild(item);
-    });
+        `;
+        item.onclick = () => {
+          loadFile(filePath);
+          closeDockPanel('dockSearchPanel');
+        };
+        container.appendChild(item);
+      });
+    } catch (err) {
+      container.innerHTML = `<div style="padding:24px 16px;text-align:center;color:var(--text-dim);font-size:13px;">检索出错: ${err.message}</div>`;
+    }
   }
 
   const dockSearchInput = document.getElementById('dockSearchInput');
