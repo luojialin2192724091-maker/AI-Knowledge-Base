@@ -1,0 +1,94 @@
+// =========================================================================
+// AI Universal Knowledge Base - Prisma Database Schema
+// 阶段 10: 后端架构设计与数据库建模
+// 默认配置 SQLite 支持本地零依赖极速启动，字段设计完全兼容 PostgreSQL
+// =========================================================================
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// 1. 用户模型 (User)
+model User {
+  id           String        @id @default(uuid())
+  email        String        @unique
+  username     String
+  passwordHash String
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  // 关联
+  workspaces   Workspace[]
+  chatSessions ChatSession[]
+
+  @@map("users")
+}
+
+// 2. 知识库工作区 (Workspace)
+model Workspace {
+  id           String        @id @default(uuid())
+  userId       String
+  name         String
+  rootDir      String        // 工作区在物理磁盘或存储桶中的根目录
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  // 关联
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  files        FileNode[]
+  chatSessions ChatSession[]
+
+  @@index([userId])
+  @@map("workspaces")
+}
+
+// 3. 文件/目录节点模型 (FileNode) - 支持无限层级树状自关联
+model FileNode {
+  id           String     @id @default(uuid())
+  workspaceId  String
+  parentId     String?    // 父节点 ID，根节点为 null
+  name         String     // 文件名，包含后缀（如 notes.md）
+  path         String     // 知识库相对路径（如 wiki/notes.md）
+  type         String     // folder | markdown | pdf | image | code | other
+  size         Int        @default(0) // 字节大小
+  storagePath  String     // 磁盘物理实际存储相对或绝对路径（如 storage/uploads/docs/xxx.md）
+  tags         String     @default("[]") // JSON 字符串存储标签数组
+  contentIndex String?    // Markdown/代码正文纯文本分词索引，支持全文检索
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  // 关联
+  workspace    Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  parent       FileNode?  @relation("FileTreeSelfRelation", fields: [parentId], references: [id], onDelete: Cascade)
+  children     FileNode[] @relation("FileTreeSelfRelation")
+
+  @@index([workspaceId])
+  @@index([parentId])
+  @@index([path])
+  @@index([type])
+  @@map("file_nodes")
+}
+
+// 4. AI 对话与协作会话记录 (ChatSession)
+model ChatSession {
+  id          String     @id @default(uuid())
+  userId      String
+  workspaceId String?
+  title       String     // 会话标题
+  messages    String     @default("[]") // JSON 字符串序列化存储的历史消息列表
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  // 关联
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace   Workspace? @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([workspaceId])
+  @@map("chat_sessions")
+}

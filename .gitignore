@@ -24,6 +24,12 @@ storage/uploads/pdfs/*
 !storage/uploads/pdfs/.gitkeep
 storage/uploads/docs/*
 !storage/uploads/docs/.gitkeep
+server/storage/*
+!server/storage/.gitkeep
+server/prisma/*.db
+server/prisma/*.db-journal
+server/prisma/*.db-shm
+server/prisma/*.db-wal
 
 # Environment
 .env
