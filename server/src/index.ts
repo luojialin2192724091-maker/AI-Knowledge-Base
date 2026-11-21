@@ -12,7 +12,7 @@ async function bootstrap() {
     const port = ENV.PORT;
     const server = app.listen(port, () => {
       console.log('====================================================');
-      console.log(`🚀 AI 通用知识库后端服务 (Phase 10) 启动成功!`);
+      console.log(`🚀 AI 通用知识库后端服务 (Phase 11) 启动成功!`);
       console.log(`📡 服务监听端口: http://localhost:${port}`);
       console.log(`📚 API 接口前缀: http://localhost:${port}/api`);
       console.log(`📁 动态存储目录: ${ENV.STORAGE_DIR}`);

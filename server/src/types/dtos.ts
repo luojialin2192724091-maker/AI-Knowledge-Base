@@ -1,6 +1,22 @@
 /**
- * 阶段 10: 后端业务传输对象 (DTOs)
+ * 阶段 11: 后端业务数据传输对象 (DTOs)
  */
+
+export interface CreateNodeDTO {
+  workspaceId?: string;
+  parentId?: string | null;
+  name: string;
+  type?: 'folder' | 'markdown' | 'pdf' | 'image' | 'code' | 'other';
+  content?: string;
+  tags?: string[];
+  description?: string;
+  folder?: string; // 兼容前端传参
+}
+
+export interface UpdateFileContentDTO {
+  content: string;
+  tags?: string[];
+}
 
 export interface CreateFileDTO {
   folder?: string;

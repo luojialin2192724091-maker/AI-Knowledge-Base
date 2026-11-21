@@ -1,16 +1,19 @@
 import { Request, Response, NextFunction } from 'express';
 import fileService from '../services/fileService.js';
 import { successResponse } from '../types/knowledge.js';
+import { AppError } from '../middlewares/errorHandler.js';
 
 export class FilesController {
   /**
-   * GET /api/files/tree - 获取文件树
+   * GET /api/files/tree (或者 /api/files/directory-tree) - 获取目录树
    */
-  async getTree(req: Request, res: Response, next: NextFunction): Promise<void> {
+  async getDirectoryTree(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const workspaceId = req.query.workspaceId as string | undefined;
-      const query = (req.query.query as string) || '';
-      const tree = await fileService.getFileTree(workspaceId, query);
+      const query = (req.query.query as string) || (req.query.q as string) || '';
+      const tree = query
+        ? await fileService.getFileTree(workspaceId, query)
+        : await fileService.getDirectoryTree(workspaceId);
       res.json(successResponse(tree, '获取目录树成功'));
     } catch (err) {
       next(err);
@@ -19,12 +22,23 @@ export class FilesController {
 
   /**
    * GET /api/files/document - 获取文档详情
+   * 支持通过 query.fileId、query.path、query.relPath 或 params.fileId 传入
    */
   async getDocument(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const path = (req.query.path as string) || (req.query.relPath as string) || '';
+      const fileIdOrPath =
+        (req.params.fileId as string) ||
+        (req.query.fileId as string) ||
+        (req.query.path as string) ||
+        (req.query.relPath as string) ||
+        '';
       const workspaceId = req.query.workspaceId as string | undefined;
-      const doc = await fileService.getDocumentDetail(path, workspaceId);
+
+      if (!fileIdOrPath) {
+        throw new AppError('请提供文档标识 fileId 或相对路径 path', 400);
+      }
+
+      const doc = await fileService.getDocumentDetail(fileIdOrPath, workspaceId);
       res.json(successResponse(doc, '获取文档详情成功'));
     } catch (err) {
       next(err);
@@ -32,57 +46,120 @@ export class FilesController {
   }
 
   /**
-   * POST /api/files/save - 保存文档
+   * POST /api/files/node (或 /api/files/create) - 创建目录或文件节点
    */
-  async saveDocument(req: Request, res: Response, next: NextFunction): Promise<void> {
+  async createNode(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const { path, content, workspaceId } = req.body;
-      const result = await fileService.saveDocument(path, content, workspaceId);
-      res.json(successResponse(result, '文档保存成功'));
+      const { workspaceId, parentId, name, type, content, tags, description, folder } = req.body;
+      const created = await fileService.createNode({
+        workspaceId,
+        parentId,
+        name,
+        type,
+        content,
+        tags,
+        description,
+        folder
+      });
+      res.json(successResponse(created, '节点创建成功', 201));
     } catch (err) {
       next(err);
     }
   }
 
   /**
-   * POST /api/files/create - 新建文档
+   * PUT /api/files/content (或 POST /api/files/save, PUT /api/files/:fileId/content) - 更新文件内容
    */
-  async createFile(req: Request, res: Response, next: NextFunction): Promise<void> {
+  async updateContent(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const { folder, name, content, description, tags, type, workspaceId } = req.body;
-      const result = await fileService.createFile(
-        { folder, name, content, description, tags, type },
+      const fileIdOrPath =
+        (req.params.fileId as string) ||
+        (req.query.fileId as string) ||
+        req.body?.fileId ||
+        req.body?.path;
+      const { content, tags, workspaceId } = req.body;
+
+      if (!fileIdOrPath) {
+        throw new AppError('请指定要更新的目标文档 fileId 或 path', 400);
+      }
+
+      const result = await fileService.updateFileContent(
+        fileIdOrPath,
+        { content, tags },
         workspaceId
       );
-      res.json(successResponse(result, '文档创建成功'));
+      res.json(successResponse(result, '文档内容更新成功'));
     } catch (err) {
       next(err);
     }
   }
 
   /**
-   * DELETE /api/files/delete - 删除文档
+   * POST /api/files/upload - 批量文件上传与自动索引
    */
-  async deleteFile(req: Request, res: Response, next: NextFunction): Promise<void> {
+  async uploadFiles(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const path = (req.query.path as string) || req.body?.path;
-      const workspaceId = req.query.workspaceId as string | undefined;
-      const result = await fileService.deleteFile(path, workspaceId);
-      res.json(successResponse(result, '文档已安全删除'));
+      const workspaceId = (req.body?.workspaceId as string) || (req.query?.workspaceId as string);
+      const parentId = (req.body?.parentId as string) || (req.query?.parentId as string) || null;
+
+      // 支持单一文件与多文件数组
+      let filesList: Express.Multer.File[] = [];
+      if (req.files && Array.isArray(req.files)) {
+        filesList = req.files;
+      } else if (req.file) {
+        filesList = [req.file];
+      }
+
+      if (filesList.length === 0) {
+        throw new AppError('未检测到有效上传文件 (请使用 files 或 file 字段)', 400);
+      }
+
+      const results = await fileService.uploadFiles(workspaceId || '', parentId, filesList);
+      res.json(successResponse(results, `成功上传并索引 ${results.length} 个文件`, 201));
     } catch (err) {
       next(err);
     }
   }
 
   /**
-   * GET /api/files/search - 全文与模糊检索
+   * DELETE /api/files/delete (或 DELETE /api/files/:fileId) - 删除节点
    */
-  async search(req: Request, res: Response, next: NextFunction): Promise<void> {
+  async deleteNode(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const fileIdOrPath =
+        (req.params.fileId as string) ||
+        (req.query.fileId as string) ||
+        (req.query.path as string) ||
+        req.body?.fileId ||
+        req.body?.path;
+      const workspaceId = req.query.workspaceId as string | undefined;
+
+      if (!fileIdOrPath) {
+        throw new AppError('请提供要删除的目标文档 fileId 或 path', 400);
+      }
+
+      const result = await fileService.deleteNode(fileIdOrPath, workspaceId);
+      res.json(successResponse(result, '节点已安全删除'));
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  /**
+   * GET /api/files/search - 全文检索
+   */
+  async searchFiles(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const keyword = (req.query.keyword as string) || (req.query.q as string) || '';
-      const workspaceId = req.query.workspaceId as string | undefined;
-      const results = await fileService.searchFiles(keyword, workspaceId);
-      res.json(successResponse(results, `检索完成，共找到 ${results.length} 篇相关文档`));
+      const workspaceId = (req.query.workspaceId as string) || '';
+
+      if (!keyword || !keyword.trim()) {
+        res.json(successResponse([], '请输入搜索关键词'));
+        return;
+      }
+
+      const results = await fileService.searchFiles(workspaceId, keyword);
+      res.json(successResponse(results, `检索完成，共找到 ${results.length} 条匹配结果`));
     } catch (err) {
       next(err);
     }

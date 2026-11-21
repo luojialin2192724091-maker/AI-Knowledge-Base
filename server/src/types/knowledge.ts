@@ -1,5 +1,5 @@
 /**
- * 阶段 10: 后端统一类型定义与数据契约
+ * 阶段 10 & 11: 后端统一类型定义与数据契约
  * 确保与前端 src/types/knowledge.ts 核心字段名 100% 严格一致
  */
 
@@ -21,19 +21,21 @@ export interface FileNode {
   children?: FileNode[]; // 仅当 type === 'folder' 时存在
   storagePath?: string;
   tags?: string[];
+  snippet?: string; // 全文检索匹配到的高亮上下文片段
 }
 
 // 3. 文档详情
 export interface DocumentDetail {
   id: string;
   path: string;
-  type: 'markdown' | 'pdf' | 'image' | 'code';
+  type: 'markdown' | 'pdf' | 'image' | 'code' | 'folder' | 'other';
   content?: string;
   fileUrl?: string;
   language?: string;
   tags: string[];
   size?: number;
   updatedAt?: string;
+  snippet?: string;
 }
 
 // 4. 辅助构造统一成功响应

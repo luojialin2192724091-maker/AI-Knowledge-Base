@@ -12,10 +12,13 @@ export function pathSecurityMiddleware(req: Request, res: Response, next: NextFu
   const candidates: Array<string | undefined> = [
     req.query.path as string,
     req.query.relPath as string,
+    req.query.fileId as string,
     req.body?.path,
     req.body?.targetPath,
     req.body?.folder,
-    req.params?.path
+    req.body?.name,
+    req.params?.path,
+    req.params?.fileId
   ];
 
   for (const rawPath of candidates) {
@@ -38,14 +41,28 @@ export function pathSecurityMiddleware(req: Request, res: Response, next: NextFu
       return next(new AppError(`安全拦截：非法路径穿越检测 [${rawPath}] (Path Traversal Forbidden)`, 403));
     }
 
-    // 3. 根目录越界检测
-    const resolvedPath = path.resolve(ENV.KB_DIR, normalized.replace(/^\/+/, ''));
-    if (!resolvedPath.startsWith(ENV.KB_DIR) && !resolvedPath.startsWith(ENV.STORAGE_DIR)) {
-      return next(new AppError(`安全拦截：路径试图脱离知识库存储边界 [${rawPath}]`, 403));
+    // 3. 根目录越界检测（如果包含盘符或以绝对根路径开头）
+    if (path.isAbsolute(rawPath)) {
+      const resolved = path.resolve(rawPath);
+      if (!resolved.startsWith(ENV.STORAGE_DIR) && !resolved.startsWith(ENV.KB_DIR)) {
+        return next(new AppError(`安全拦截：绝对路径逃逸出系统安全沙箱边界 [${rawPath}]`, 403));
+      }
     }
   }
 
   next();
+}
+
+/**
+ * 安全路径解析辅助函数：确保目标路径必须位于 storageRoot 或 baseDir 之下
+ */
+export function assertSafePath(targetPath: string, baseDir: string = ENV.STORAGE_DIR): string {
+  const resolved = path.resolve(baseDir, targetPath.replace(/^\/+/, ''));
+  const safeBase = path.resolve(baseDir);
+  if (!resolved.startsWith(safeBase) && !resolved.startsWith(path.resolve(ENV.KB_DIR))) {
+    throw new AppError(`安全拦截：路径试图脱离存储安全边界 [${targetPath}]`, 403);
+  }
+  return resolved;
 }
 
 export default pathSecurityMiddleware;
