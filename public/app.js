@@ -80,6 +80,318 @@ function showToast(msg, type = 'success') {
   }, 3000);
 }
 
+// =========================================================================
+// UNIVERSAL STORAGE ENGINE (File System Access API & Server API & Desktop Shell)
+// =========================================================================
+
+const FSA_DB_NAME = 'ai_kb_fsa_db';
+const FSA_STORE_NAME = 'handles';
+const FSA_KEY = 'kb_root_handle';
+
+function openFsaDB() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(FSA_DB_NAME, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore(FSA_STORE_NAME);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function saveFsaHandle(handle) {
+  try {
+    const db = await openFsaDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(FSA_STORE_NAME, 'readwrite');
+      tx.objectStore(FSA_STORE_NAME).put(handle, FSA_KEY);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch (e) {
+    console.warn('Failed to save FSA handle to IndexedDB:', e);
+  }
+}
+
+async function getSavedFsaHandle() {
+  try {
+    const db = await openFsaDB();
+    return new Promise((resolve) => {
+      const tx = db.transaction(FSA_STORE_NAME, 'readonly');
+      const req = tx.objectStore(FSA_STORE_NAME).get(FSA_KEY);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => resolve(null);
+    });
+  } catch (e) {
+    return null;
+  }
+}
+
+async function clearSavedFsaHandle() {
+  try {
+    const db = await openFsaDB();
+    return new Promise((resolve) => {
+      const tx = db.transaction(FSA_STORE_NAME, 'readwrite');
+      tx.objectStore(FSA_STORE_NAME).delete(FSA_KEY);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    });
+  } catch (e) {
+    return false;
+  }
+}
+
+// Traverse nested subdirectories in File System Access API
+async function getFsaHandleByPath(rootDirHandle, relPath, create = false) {
+  const parts = relPath.replace(/\\/g, '/').split('/').filter(Boolean);
+  let current = rootDirHandle;
+  for (let i = 0; i < parts.length - 1; i++) {
+    current = await current.getDirectoryHandle(parts[i], { create });
+  }
+  return await current.getFileHandle(parts[parts.length - 1], { create });
+}
+
+// Recursively scan FSA directory
+async function scanDirectoryFSA(dirHandle, relPath = '') {
+  const result = [];
+  const entries = [];
+  for await (const [name, handle] of dirHandle.entries()) {
+    if (name.startsWith('.') || name === 'node_modules' || name === '.git') continue;
+    entries.push([name, handle]);
+  }
+
+  for (const [name, handle] of entries) {
+    const itemRelPath = relPath ? `${relPath}/${name}` : name;
+    if (handle.kind === 'directory') {
+      const children = await scanDirectoryFSA(handle, itemRelPath);
+      result.push({
+        name,
+        type: 'directory',
+        relPath: itemRelPath,
+        children
+      });
+    } else if (handle.kind === 'file') {
+      const file = await handle.getFile();
+      const ext = '.' + name.split('.').pop();
+      result.push({
+        name,
+        type: 'file',
+        relPath: itemRelPath,
+        size: file.size,
+        mtime: new Date(file.lastModified).toISOString(),
+        ext
+      });
+    }
+  }
+
+  result.sort((a, b) => {
+    if (a.type !== b.type) return a.type === 'directory' ? -1 : 1;
+    return a.name.localeCompare(b.name);
+  });
+  return result;
+}
+
+function updateStorageStatusUI() {
+  const badge = document.getElementById('fsaStatusBadge');
+  const pathInfo = document.getElementById('fsaCurrentPathInfo');
+  const btnPick = document.getElementById('btnPickFsaDirectory');
+  const btnDisconnect = document.getElementById('btnDisconnectFsa');
+
+  if (StorageDriver.mode === 'fsa' && StorageDriver.dirHandle) {
+    if (badge) {
+      badge.textContent = '🟢 本地直连中';
+      badge.style.background = 'rgba(34, 197, 94, 0.2)';
+      badge.style.color = '#4ade80';
+    }
+    if (pathInfo) {
+      pathInfo.style.display = 'block';
+      pathInfo.innerHTML = `已绑定本地文件夹：<b>${StorageDriver.dirName}</b> (纯网页零后端模式，读写直通磁盘)`;
+    }
+    if (btnDisconnect) btnDisconnect.style.display = 'inline-flex';
+    if (btnPick) btnPick.innerHTML = '<span>🔄 重新选择或切换文件夹</span>';
+  } else {
+    if (badge) {
+      badge.textContent = '未连接';
+      badge.style.background = 'rgba(255, 255, 255, 0.1)';
+      badge.style.color = 'var(--text-dim)';
+    }
+    if (pathInfo) pathInfo.style.display = 'none';
+    if (btnDisconnect) btnDisconnect.style.display = 'none';
+    if (btnPick) btnPick.innerHTML = '<span>📂 授权/选择本地知识库文件夹</span>';
+  }
+}
+
+const StorageDriver = {
+  mode: 'auto', // 'fsa' | 'server' | 'tauri' | 'electron'
+  dirHandle: null,
+  dirName: '',
+
+  async init() {
+    // 1. Detect Desktop Shells (Tauri / Electron)
+    if (window.__TAURI__ || window.__TAURI_INTERNALS__) {
+      this.mode = 'tauri';
+      console.log('StorageDriver: Detected Tauri runtime.');
+      return;
+    }
+    if (window.electronAPI || (window.process && window.process.versions && window.process.versions.electron)) {
+      this.mode = 'electron';
+      console.log('StorageDriver: Detected Electron runtime.');
+      return;
+    }
+
+    // 2. Check if a previously authorized File System Access handle exists in IndexedDB
+    const savedHandle = await getSavedFsaHandle();
+    if (savedHandle) {
+      try {
+        let perm = await savedHandle.queryPermission({ mode: 'readwrite' });
+        if (perm === 'prompt') {
+          perm = await savedHandle.requestPermission({ mode: 'readwrite' });
+        }
+        if (perm === 'granted') {
+          this.dirHandle = savedHandle;
+          this.dirName = savedHandle.name;
+          this.mode = 'fsa';
+          console.log('StorageDriver: Restored local directory handle via File System Access API:', savedHandle.name);
+          updateStorageStatusUI();
+          return;
+        }
+      } catch (e) {
+        console.warn('StorageDriver: Saved handle verification warning:', e);
+      }
+    }
+
+    // 3. Fallback to server REST API
+    this.mode = 'server';
+    updateStorageStatusUI();
+  },
+
+  async pickDirectory() {
+    if (!('showDirectoryPicker' in window)) {
+      alert('您的浏览器不支持 File System Access API，建议使用最新版 Google Chrome 或 Microsoft Edge 浏览器。');
+      return false;
+    }
+    try {
+      const handle = await window.showDirectoryPicker({ mode: 'readwrite' });
+      if (handle) {
+        this.dirHandle = handle;
+        this.dirName = handle.name;
+        this.mode = 'fsa';
+        await saveFsaHandle(handle);
+        showToast(`已直连本地文件夹：${handle.name}（零后端模式就绪）`);
+        updateStorageStatusUI();
+        await loadTree();
+        await loadFile('INDEX.md');
+        if (typeof refreshShelfWithTree === 'function') refreshShelfWithTree();
+        return true;
+      }
+    } catch (err) {
+      if (err.name !== 'AbortError') {
+        showToast('选择文件夹失败: ' + err.message, 'error');
+      }
+      return false;
+    }
+  },
+
+  async disconnectFsa() {
+    await clearSavedFsaHandle();
+    this.dirHandle = null;
+    this.dirName = '';
+    this.mode = 'server';
+    showToast('已断开本地直连，切换至服务器 API 模式');
+    updateStorageStatusUI();
+    await loadTree();
+  },
+
+  async getTree() {
+    if (this.mode === 'fsa' && this.dirHandle) {
+      return await scanDirectoryFSA(this.dirHandle);
+    }
+    const res = await safeFetch(apiUrl('/api/tree'), {}, 8000);
+    const data = await res.json();
+    return data.tree || [];
+  },
+
+  async readFile(relPath) {
+    if (this.mode === 'fsa' && this.dirHandle) {
+      try {
+        const fileHandle = await getFsaHandleByPath(this.dirHandle, relPath);
+        const file = await fileHandle.getFile();
+        const ext = '.' + file.name.split('.').pop().toLowerCase();
+        const isBinary = ['.png', '.jpg', '.jpeg', '.gif', '.svg', '.pdf', '.webp', '.ico'].includes(ext);
+
+        if (isBinary) {
+          const url = URL.createObjectURL(file);
+          return {
+            success: true,
+            name: file.name,
+            path: relPath,
+            ext,
+            size: file.size,
+            binary: true,
+            url
+          };
+        } else {
+          const content = await file.text();
+          return {
+            success: true,
+            name: file.name,
+            path: relPath,
+            ext,
+            size: file.size,
+            content,
+            binary: false
+          };
+        }
+      } catch (err) {
+        return { success: false, error: err.message };
+      }
+    }
+
+    const res = await safeFetch(apiUrl(`/api/file?path=${encodeURIComponent(relPath)}`), {}, 10000);
+    return await res.json();
+  },
+
+  async writeFile(relPath, content) {
+    if (this.mode === 'fsa' && this.dirHandle) {
+      try {
+        const fileHandle = await getFsaHandleByPath(this.dirHandle, relPath, true);
+        const writable = await fileHandle.createWritable();
+        await writable.write(content);
+        await writable.close();
+        return { success: true, savedPath: relPath };
+      } catch (err) {
+        return { success: false, error: err.message };
+      }
+    }
+
+    const res = await safeFetch(apiUrl('/api/file'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: relPath, content })
+    });
+    return await res.json();
+  },
+
+  async deleteFile(relPath) {
+    if (this.mode === 'fsa' && this.dirHandle) {
+      try {
+        const parts = relPath.replace(/\\/g, '/').split('/').filter(Boolean);
+        let current = this.dirHandle;
+        for (let i = 0; i < parts.length - 1; i++) {
+          current = await current.getDirectoryHandle(parts[i]);
+        }
+        await current.removeEntry(parts[parts.length - 1]);
+        return { success: true, deleted: relPath };
+      } catch (err) {
+        return { success: false, error: err.message };
+      }
+    }
+
+    const res = await safeFetch(apiUrl(`/api/file?path=${encodeURIComponent(relPath)}`), {
+      method: 'DELETE'
+    });
+    return await res.json();
+  }
+};
+
 // 1. Initialize Server Status & QR Info
 async function initStatus() {
   try {
@@ -212,10 +524,9 @@ async function loadTree(query = '') {
   }
 
   try {
-    const res = await safeFetch(apiUrl('/api/tree'), {}, 8000);
-    const data = await res.json();
-    if (data.success) {
-      treeData = data.tree;
+    const tree = await StorageDriver.getTree();
+    if (tree && Array.isArray(tree)) {
+      treeData = tree;
       localStorage.setItem('ai_kb_cached_tree', JSON.stringify(treeData));
       renderAllTrees(query);
       if (typeof refreshShelfWithTree === 'function') {
@@ -223,7 +534,7 @@ async function loadTree(query = '') {
       }
     }
   } catch (err) {
-    console.warn('Failed to load tree from network:', err.message);
+    console.warn('Failed to load tree:', err.message);
   }
 }
 
@@ -248,8 +559,7 @@ async function loadFile(relPath) {
   }
 
   try {
-    const res = await safeFetch(apiUrl(`/api/file?path=${encodeURIComponent(relPath)}`), {}, 10000);
-    const data = await res.json();
+    const data = await StorageDriver.readFile(relPath);
     if (!data.success) {
       showToast(data.error || '无法读取文件', 'error');
       return;
@@ -328,10 +638,7 @@ async function deleteDocument(relPath) {
   if (!confirmed) return;
 
   try {
-    const res = await safeFetch(apiUrl(`/api/file?path=${encodeURIComponent(relPath)}`), {
-      method: 'DELETE'
-    });
-    const data = await res.json();
+    const data = await StorageDriver.deleteFile(relPath);
     if (data.success) {
       showToast(`已成功删除文档：${fileName}`);
       try {
@@ -369,34 +676,53 @@ async function deleteDocument(relPath) {
 function renderConnectionGuideCard() {
   if (!previewContent) return;
   previewContent.innerHTML = `
-    <div style="text-align: center; padding: 24px 12px;">
-      <div style="font-size: 50px; margin-bottom: 12px;">🔌</div>
-      <h2 style="color: #f0f6fc; font-size: 19px; margin-bottom: 8px;">未连上电脑资料库</h2>
-      <div style="background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.35); border-radius: 8px; padding: 12px; margin: 14px 0; text-align: left; font-size: 13px; color: #fca5a5; line-height: 1.6;">
-        <b>⚠️ 当前尝试连接：</b><br>
-        <code>${API_BASE || '未配置'}</code><br>
-        <b>诊断提示：</b>请检查网络是否畅通，或确认服务地址是否正确。
+    <div style="text-align: center; padding: 24px 12px; max-width: 580px; margin: 0 auto;">
+      <div style="font-size: 46px; margin-bottom: 12px;">📁</div>
+      <h2 style="color: #f0f6fc; font-size: 19px; margin-bottom: 8px;">存储源与连接引导</h2>
+      
+      <!-- 推荐: 浏览器原生 File System Access API 零后端直连 -->
+      <div style="background: rgba(96, 165, 250, 0.1); border: 1px solid rgba(96, 165, 250, 0.35); border-radius: 12px; padding: 16px; margin: 16px 0; text-align: left; line-height: 1.6;">
+        <div style="font-size: 15px; font-weight: 700; color: #60a5fa; margin-bottom: 6px; display: flex; align-items: center; gap: 6px;">
+          <span>⚡</span> 推荐：纯网页 / 零后端本地直连模式
+        </div>
+        <div style="font-size: 12.5px; color: var(--text-color); margin-bottom: 12px;">
+          无需启动任何 Node.js 命令行黑框或后端服务！基于浏览器原生 <b>File System Access API</b>，点击下方按钮授权选择本地 <code>knowledge_base</code> 文件夹，纯静态网页即可直接增删改查本地所有笔记。
+        </div>
+        <button class="btn-action primary" id="btnConnectFsaGuide" style="width: 100%; justify-content: center; padding: 11px; font-size: 14px; font-weight: 600;">
+          📂 授权并打开本地知识库文件夹 (零后端模式)
+        </button>
       </div>
-      <div style="background: rgba(255, 255, 255, 0.04); border-radius: 8px; padding: 14px; text-align: left; font-size: 13px; color: var(--text-muted); line-height: 1.7; margin-bottom: 20px;">
-        <b>💡 云端公网连接：</b><br>
-        我们已为您在云端部署了专属地址：<br>
+
+      <div style="background: rgba(255, 255, 255, 0.04); border-radius: 8px; padding: 14px; text-align: left; font-size: 13px; color: var(--text-muted); line-height: 1.7; margin-bottom: 16px;">
+        <b>💡 云端公网连接 (手机跨端同步)：</b><br>
         <code>https://ai-knowledge-base-drro.onrender.com</code><br>
-        点击下方按钮保存此地址，手机在 5G 下也能全球直连！
+        适合手机在 4G/5G 或非同一局域网下访问。
       </div>
-      <button class="btn-action primary" id="btnGuideRetry" style="width: 100%; justify-content: center; padding: 12px; font-size: 15px; margin-bottom: 10px;">
-        🔄 使用云端地址重新连接
-      </button>
-      <button class="btn-action" id="btnGuideChangeIp" style="width: 100%; justify-content: center; padding: 10px; font-size: 13px;">
-        ⚙️ 自定义输入服务器地址
-      </button>
+      <div style="display: flex; gap: 10px;">
+        <button class="btn-action" id="btnGuideRetry" style="flex: 1; justify-content: center; padding: 10px; font-size: 13px;">
+          🔄 连接云端公网服务
+        </button>
+        <button class="btn-action" id="btnGuideChangeIp" style="flex: 1; justify-content: center; padding: 10px; font-size: 13px;">
+          ⚙️ 配置局域网 IP
+        </button>
+      </div>
     </div>
   `;
+
+  const btnFsaGuide = document.getElementById('btnConnectFsaGuide');
+  if (btnFsaGuide) {
+    btnFsaGuide.onclick = async () => {
+      await StorageDriver.pickDirectory();
+    };
+  }
+
   const btnRetry = document.getElementById('btnGuideRetry');
   if (btnRetry) {
     btnRetry.onclick = async () => {
       API_BASE = 'https://ai-knowledge-base-drro.onrender.com';
       localStorage.setItem('ai_kb_server_url', API_BASE);
       showToast('正在连接云端服务器...');
+      await StorageDriver.init();
       await initStatus();
       await loadTree();
       await loadFile('INDEX.md');
@@ -717,27 +1043,19 @@ async function saveFile() {
   if (!fileEditor || fileEditor.disabled) return;
   try {
     if (saveIndicator) saveIndicator.textContent = '保存中...';
-    const res = await safeFetch(apiUrl('/api/file'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        path: currentPath,
-        content: fileEditor.value
-      })
-    });
-    const data = await res.json();
+    const data = await StorageDriver.writeFile(currentPath, fileEditor.value);
     if (data.success) {
       currentContent = fileEditor.value;
       isDirty = false;
       updateSaveIndicator();
-      showToast('文件保存成功！INDEX.md 已同步更新');
+      showToast('文件保存成功！本地磁盘已同步写入');
       loadTree(searchInput ? searchInput.value : '');
     } else {
       showToast(data.error || '保存失败', 'error');
       if (saveIndicator) saveIndicator.textContent = '保存出错';
     }
   } catch (err) {
-    showToast('网络错误，保存失败', 'error');
+    showToast('保存失败: ' + err.message, 'error');
     if (saveIndicator) saveIndicator.textContent = '保存出错';
   }
 }
@@ -1179,15 +1497,7 @@ function setupModals() {
       const initialMarkdown = customContent || `# ${docTitle}\n\n> 归属目录：\`${folder}\`\n> 文档说明：${desc || '暂无详细描述'}\n> 创建时间：${today}\n\n在这里开始记录您的思考与知识内容...`;
 
       try {
-        const res = await safeFetch(apiUrl('/api/file'), {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            path: relPath,
-            content: initialMarkdown
-          })
-        });
-        const data = await res.json();
+        const data = await StorageDriver.writeFile(relPath, initialMarkdown);
         if (data.success) {
           closeModal('newDocModal');
           if (fileInput) fileInput.value = '';
@@ -1385,6 +1695,20 @@ function setupServerConfigModal() {
           `;
         }
       }
+    };
+  }
+  // File System Access API buttons
+  const btnPickFsa = document.getElementById('btnPickFsaDirectory');
+  if (btnPickFsa) {
+    btnPickFsa.onclick = async () => {
+      await StorageDriver.pickDirectory();
+    };
+  }
+
+  const btnDisconnectFsa = document.getElementById('btnDisconnectFsa');
+  if (btnDisconnectFsa) {
+    btnDisconnectFsa.onclick = async () => {
+      await StorageDriver.disconnectFsa();
     };
   }
 }
@@ -1588,6 +1912,8 @@ window.addEventListener('DOMContentLoaded', async () => {
   const btnCloseTocEl = document.getElementById('btnCloseToc');
   if (btnCloseTocEl) btnCloseTocEl.onclick = closeToc;
 
+  // Initialize Storage Engine (Auto-detects File System Access API / Desktop Shell / Server)
+  await StorageDriver.init();
   await initStatus();
   await loadTree();
 

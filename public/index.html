@@ -689,21 +689,49 @@
     </div>
   </div>
 
-  <!-- 7. 服务器连接设置弹窗 -->
+  <!-- 7. 存储源与连接设置弹窗 -->
   <div class="modal-overlay" id="serverConfigModal">
     <div class="modal-card">
       <div class="modal-header">
         <div class="modal-title">
-          <span>⚙️</span> 电脑服务器连接设置
+          <span>⚙️</span> 存储源与网络设置
         </div>
         <button class="modal-close" data-close="serverConfigModal">✕</button>
       </div>
       <div class="modal-body">
-        <div class="form-group">
-          <label>电脑端服务器地址 (IP 与端口)：</label>
-          <input type="text" id="serverUrlInput" placeholder="http://172.17.195.129:3000" />
+        <!-- 存储驱动 1: 纯网页 / 本地文件夹直连 (零后端模式) -->
+        <div class="storage-mode-section" style="margin-bottom: 16px; padding: 14px; background: rgba(96, 165, 250, 0.08); border-radius: 10px; border: 1px solid rgba(96, 165, 250, 0.25);">
+          <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom: 8px;">
+            <div style="font-size: 14px; font-weight: 700; color: #fff; display: flex; align-items: center; gap: 6px;">
+              <span>📁</span> 本地文件夹直连 (零后端模式)
+            </div>
+            <span id="fsaStatusBadge" style="font-size: 11px; padding: 2px 8px; border-radius: 12px; background: rgba(255,255,255,0.1); color: var(--text-dim);">未连接</span>
+          </div>
+          <p style="font-size: 12px; color: var(--text-muted); line-height: 1.5; margin-bottom: 10px;">
+            基于浏览器原生 <b>File System Access API</b>，直接授权读写本地 <code>knowledge_base</code> 目录。<b>无需启动任何 Node.js 命令行或后端服务</b>，纯静态网页即可秒级全权管理、双栏编辑与 3D 陈列本地所有文档！
+          </p>
+          <div style="display:flex; gap: 8px; flex-wrap: wrap;">
+            <button class="btn-action primary" id="btnPickFsaDirectory" style="font-size: 12px; padding: 6px 14px;">
+              <span>📂 授权/选择本地知识库文件夹</span>
+            </button>
+            <button class="btn-action danger" id="btnDisconnectFsa" style="font-size: 12px; padding: 6px 12px; display: none;">
+              <span>断开直连</span>
+            </button>
+          </div>
+          <div id="fsaCurrentPathInfo" style="margin-top: 8px; font-size: 11px; color: #60a5fa; display: none;"></div>
         </div>
-        <div id="serverConnTestResult" style="font-size: 13px; margin-top: 4px;"></div>
+
+        <!-- 存储驱动 2: 局域网服务模式 (Node.js 后端) -->
+        <div class="storage-mode-section" style="padding: 14px; background: rgba(255, 255, 255, 0.03); border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.08);">
+          <div style="font-size: 14px; font-weight: 700; color: #fff; display: flex; align-items: center; gap: 6px; margin-bottom: 8px;">
+            <span>🌐</span> Node.js 服务模式 (局域网跨端同步)
+          </div>
+          <div class="form-group" style="margin-bottom: 8px;">
+            <label style="font-size: 12px;">服务器地址 (IP 与端口)：</label>
+            <input type="text" id="serverUrlInput" placeholder="http://172.17.195.129:3000" />
+          </div>
+          <div id="serverConnTestResult" style="font-size: 12px; margin-top: 4px;"></div>
+        </div>
         
         <!-- 版本与更新状态 -->
         <div style="margin-top: 14px; padding: 12px; background: rgba(255,255,255,0.05); border-radius: 8px; border: 1px solid rgba(255,255,255,0.1); display: flex; align-items: center; justify-content: space-between;">
