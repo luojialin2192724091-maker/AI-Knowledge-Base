@@ -33,21 +33,24 @@ app.use('/storage', authGuard, express.static(ENV.STORAGE_DIR));
 // 兼容旧知识库原始文件静态访问
 app.use('/uploads/kb', authGuard, express.static(ENV.KB_DIR));
 
-// 4. 健康检查探针（按阶段 12 契约返回 status: "ok" 与 message: "success"）
-app.get('/api/health', (req, res) => {
-  res.json(
-    successResponse(
-      {
-        status: 'ok',
-        timestamp: new Date().toISOString(),
-        version: '1.3.0',
-        database: 'SQLite (Prisma ORM)',
-        storage: ENV.STORAGE_DIR,
-        environment: ENV.NODE_ENV
-      },
-      'success'
-    )
-  );
+// 4. 健康检查与系统状态探针（兼容 /api/health 与 /api/status）
+app.get(['/api/health', '/api/status'], (req, res) => {
+  const payload = {
+    status: 'ok',
+    primaryIp: '云端已就绪 (Render)',
+    mobileUrl: 'https://ai-knowledge-base-drro.onrender.com',
+    timestamp: new Date().toISOString(),
+    version: '1.3.0',
+    database: 'SQLite (Prisma ORM)',
+    storage: ENV.STORAGE_DIR,
+    environment: ENV.NODE_ENV
+  };
+  res.json({
+    code: 200,
+    message: 'success',
+    data: payload,
+    ...payload
+  });
 });
 
 // 5. 挂载业务路由总入口

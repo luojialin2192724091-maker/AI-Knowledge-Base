@@ -47,8 +47,13 @@ function apiUrl(path) {
 async function safeFetch(url, options = {}, timeoutMs = 4500) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const token = typeof localStorage !== 'undefined' ? localStorage.getItem('accessToken') : null;
+  const headers = { ...options.headers };
+  if (token && !headers['Authorization'] && !headers['authorization']) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
   try {
-    const res = await fetch(url, { ...options, signal: controller.signal });
+    const res = await fetch(url, { ...options, headers, signal: controller.signal });
     clearTimeout(timer);
     return res;
   } catch (err) {
@@ -95,13 +100,21 @@ const searchInput = document.getElementById('searchInput');
 const editorPane = document.getElementById('editorPane');
 const previewPane = document.getElementById('previewPane');
 
-// Toast helper
+// Toast helper with 3s deduplication
+const appToastHistory = new Map();
 function showToast(msg, type = 'success') {
+  if (!msg) return;
+  const now = Date.now();
+  const last = appToastHistory.get(msg) || 0;
+  if (now - last < 3000) return;
+  appToastHistory.set(msg, now);
+
   const container = document.getElementById('toastContainer');
   if (!container) return;
   const toast = document.createElement('div');
   toast.className = `toast ${type}`;
-  toast.innerHTML = `<span>${type === 'success' ? '✅' : '⚠️'}</span><span>${msg}</span>`;
+  const icon = type === 'success' ? '✅' : (type === 'error' ? '❌' : '⚠️');
+  toast.innerHTML = `<span>${icon}</span><span>${msg}</span>`;
   container.appendChild(toast);
   setTimeout(() => {
     toast.style.opacity = '0';
@@ -874,6 +887,109 @@ function renderAllTrees(query = '') {
   });
 }
 
+// 访客/免登录模式初始知识树
+const DEFAULT_GUEST_TREE = [
+  {
+    name: '00_README.md',
+    path: '00_README.md',
+    type: 'file',
+    ext: '.md',
+    size: 1820,
+    mtime: new Date().toISOString()
+  },
+  {
+    name: 'INDEX.md',
+    path: 'INDEX.md',
+    type: 'file',
+    ext: '.md',
+    size: 2450,
+    mtime: new Date().toISOString()
+  },
+  {
+    name: '01_Notes_and_Docs',
+    path: '01_Notes_and_Docs',
+    type: 'folder',
+    children: [
+      {
+        name: 'spec.md',
+        path: '01_Notes_and_Docs/spec.md',
+        type: 'file',
+        ext: '.md',
+        size: 3120,
+        mtime: new Date().toISOString()
+      },
+      {
+        name: 'architecture.md',
+        path: '01_Notes_and_Docs/architecture.md',
+        type: 'file',
+        ext: '.md',
+        size: 2840,
+        mtime: new Date().toISOString()
+      }
+    ]
+  },
+  {
+    name: '05_Assets_and_Images',
+    path: '05_Assets_and_Images',
+    type: 'folder',
+    children: [
+      {
+        name: 'system_diagram.png',
+        path: '05_Assets_and_Images/system_diagram.png',
+        type: 'file',
+        ext: '.png',
+        size: 14200,
+        mtime: new Date().toISOString()
+      }
+    ]
+  }
+];
+
+// 访客/演示文档初始模板库
+const GUEST_DEFAULT_DOCS = {
+  'INDEX.md': `# 📚 AI 通用知识库 (Leon Vasari Curved Archive)
+
+欢迎使用全栈 **AI 通用知识库**！当前为**访客体验模式**。
+
+---
+
+### ✨ 核心功能亮点
+- 🗂️ **多层级文档管理**：支持 Markdown、私有 PDF 与多格式图片，结构清晰。
+- 🔍 **毫秒级全文检索**：支持对文件名、文本内容及向量混合秒级检索。
+- 🤖 **AI 深度问答**：右侧抽屉集成 Gemini / DeepSeek 智能对话与文档回写。
+- 🔐 **云端安全同步**：基于 JWT 双令牌无感刷新，隔离多用户私有工作区。
+
+> 💡 **提示**：点击顶部右上角 **[👤 登录 / 注册]** 或底部控制坞最左侧 **[👤 用户中心]**，即可注册个人账号并开启云端实时持久化存储！
+`,
+  '00_README.md': `# 📖 系统快速指南
+
+本系统是基于 Leon Vasari 3D 弧形陈列美学构建的跨端个人/团队智能知识库。
+
+### 🚀 快速上手
+1. 点击右上角 **[👤 登录 / 注册]** 登录个人账号。
+2. 登录后在左侧或底部点击 **[➕ 新建文档]** 或 **[📤 上传]**。
+3. 点击右下角 **[🤖 AI 智能对话]** 即可围绕知识库展开深度研读与问答。
+`,
+  '01_Notes_and_Docs/spec.md': `# 📐 技术规格说明书 (Spec)
+
+## 系统架构
+- **前端**：响应式 SPA + Leon Vasari 3D Curved Shelf + Smart Magnifying Dock
+- **后端**：Express + Prisma ORM (SQLite / PostgreSQL) + JWT Auth Guard
+- **AI 引擎**：OpenAI 协议兼容接口 (Google Gemini 1.5 Flash / DeepSeek)
+- **容器与部署**：多阶段 Dockerfile + Render Cloud Web Service
+`,
+  '01_Notes_and_Docs/architecture.md': `# 🏛️ 系统架构设计与分层规范
+
+### 1. 数据存储层 (Data Layer)
+- Prisma ORM 统一管理数据库模型（User, Workspace, File, ChatSession, ChatMessage）。
+- 本地开发采用 SQLite，云端生产支持 PostgreSQL。
+
+### 2. 安全与鉴权层 (Security & Auth)
+- JWT Access Token (短效 15m) + Refresh Token (长效 7d)。
+- 前端请求拦截器支持 401 静默换发无感刷新。
+`
+};
+
 async function loadTree(query = '') {
   const treeContainers = [
     document.getElementById('fileTreeContainer'),
@@ -912,14 +1028,25 @@ async function loadTree(query = '') {
       tree = await StorageDriver.getTree();
     } else {
       // Call unified KnowledgeApi
-      const res = await KnowledgeApi.getFileTree(query);
-      if (res && res.code === 200 && Array.isArray(res.data)) {
-        tree = res.data;
+      try {
+        const res = await KnowledgeApi.getFileTree(query);
+        if (res && res.code === 200 && Array.isArray(res.data)) {
+          tree = res.data;
+        }
+      } catch (apiErr) {
+        console.warn('KnowledgeApi.getFileTree failed:', apiErr);
       }
     }
-    if (tree && Array.isArray(tree)) {
+    if (tree && Array.isArray(tree) && tree.length > 0) {
       treeData = tree;
       localStorage.setItem('ai_kb_cached_tree', JSON.stringify(treeData));
+      renderAllTrees(query);
+      if (typeof refreshShelfWithTree === 'function') {
+        refreshShelfWithTree();
+      }
+    } else if (!treeData || treeData.length === 0) {
+      // 访客/免登录模式下自动提供默认知识树骨架，确保目录不为空白
+      treeData = [...DEFAULT_GUEST_TREE];
       renderAllTrees(query);
       if (typeof refreshShelfWithTree === 'function') {
         refreshShelfWithTree();
@@ -927,6 +1054,13 @@ async function loadTree(query = '') {
     }
   } catch (err) {
     console.warn('Failed to load tree:', err.message);
+    if (!treeData || treeData.length === 0) {
+      treeData = [...DEFAULT_GUEST_TREE];
+      renderAllTrees(query);
+      if (typeof refreshShelfWithTree === 'function') {
+        refreshShelfWithTree();
+      }
+    }
   }
 }
 
@@ -983,12 +1117,30 @@ async function loadFile(relPath) {
       }
     } else {
       // Phase 08: Unified KnowledgeApi asynchronous data fetch
-      const res = await KnowledgeApi.getDocument(relPath);
-      if (!res || res.code !== 200 || !res.data) {
-        showToast(res?.message || '无法读取文件', 'error');
-        return;
+      let res = null;
+      try {
+        res = await KnowledgeApi.getDocument(relPath);
+      } catch (fetchErr) {
+        console.warn('KnowledgeApi.getDocument fetch exception:', fetchErr);
       }
-      doc = res.data;
+
+      if (res && res.code === 200 && res.data) {
+        doc = res.data;
+      } else {
+        // Fallback: 访客演示或离线状态，避免预览区永久卡死在 loading spinner
+        const fileName = relPath.split('/').pop() || relPath;
+        const fallbackText = GUEST_DEFAULT_DOCS[relPath] || GUEST_DEFAULT_DOCS[fileName] || GUEST_DEFAULT_DOCS['INDEX.md'] || `# 📄 ${fileName}\n\n该文档当前处于离线/访客演示状态。\n\n请点击右上角 **[👤 登录 / 注册]** 建立个人私有知识库。`;
+        doc = {
+          id: relPath,
+          name: fileName,
+          path: relPath,
+          type: relPath.endsWith('.pdf') ? 'pdf' : (relPath.match(/\.(png|jpg|jpeg|gif|webp)$/i) ? 'image' : 'markdown'),
+          content: fallbackText,
+          fileUrl: '',
+          size: fallbackText.length,
+          updatedAt: new Date().toISOString()
+        };
+      }
     }
 
     currentPath = doc.path;
@@ -1101,7 +1253,23 @@ async function loadFile(relPath) {
       setMobileView('preview');
     }
   } catch (err) {
-    showToast('未能连接到知识库服务: ' + err.message, 'error');
+    console.warn('loadFile error:', err);
+    const hasToken = typeof localStorage !== 'undefined' && !!localStorage.getItem('accessToken');
+    if (hasToken) {
+      showToast('未能连接到知识库服务: ' + err.message, 'error');
+    }
+    // 即使发生异常也降级渲染本地模板，清空 previewContent 的加载转圈
+    if (previewContent && previewContent.innerHTML.includes('loading-spinner')) {
+      const fileName = relPath.split('/').pop() || relPath;
+      const fallbackText = GUEST_DEFAULT_DOCS[relPath] || GUEST_DEFAULT_DOCS[fileName] || GUEST_DEFAULT_DOCS['INDEX.md'] || `# 📄 ${fileName}\n\n该文档当前处于离线/访客演示状态。`;
+      if (fileEditor) {
+        fileEditor.value = fallbackText;
+        fileEditor.disabled = false;
+      }
+      currentContent = fallbackText;
+      updatePreview();
+      updateSaveIndicator();
+    }
   }
 }
 
@@ -1576,6 +1744,13 @@ function setupPromptChips() {
 // 5. Save File
 async function saveFile() {
   if (!fileEditor || fileEditor.disabled) return;
+  const hasToken = typeof localStorage !== 'undefined' && !!localStorage.getItem('accessToken');
+  if (!hasToken && StorageDriver?.mode !== 'tauri' && StorageDriver?.mode !== 'fsa') {
+    showToast('访客模式下无法同步至云端，请先登录账号', 'warning');
+    if (saveIndicator) saveIndicator.textContent = '访客演示模式';
+    if (typeof openAuthModal === 'function') openAuthModal();
+    return;
+  }
   try {
     if (saveIndicator) saveIndicator.textContent = '保存中...';
     let saved = false;
@@ -2586,7 +2761,7 @@ function setupServerConfigModal() {
       try {
         const testRes = await safeFetch(`${target}/api/status`, {}, 4000);
         const data = await testRes.json();
-        if (data.status === 'ok') {
+        if (data.status === 'ok' || data.code === 200 || data.data?.status === 'ok') {
           if (resultDiv) resultDiv.innerHTML = `<span style="color: var(--success);">✅ 成功连接到资料库服务！</span>`;
           API_BASE = target;
           localStorage.setItem('ai_kb_server_url', target);
@@ -2886,6 +3061,294 @@ function setupGitHubSyncUI() {
   }
 }
 
+// ============================================
+// 13.5 用户身份认证中心 (Authentication Modal Logic)
+// ============================================
+function updateAuthUI() {
+  const token = localStorage.getItem('accessToken');
+  let user = null;
+  try {
+    user = JSON.parse(localStorage.getItem('currentUser') || 'null');
+  } catch (e) {
+    user = null;
+  }
+
+  const btnUserAuth = document.getElementById('btnUserAuth');
+  const userAuthLabel = document.getElementById('userAuthLabel');
+  const userAuthIcon = document.getElementById('userAuthIcon');
+  const dockUserTooltip = document.getElementById('dockUserTooltip');
+  const authUnloggedView = document.getElementById('authUnloggedView');
+  const authLoggedInView = document.getElementById('authLoggedInView');
+  const authLoggedUsername = document.getElementById('authLoggedUsername');
+  const authLoggedEmail = document.getElementById('authLoggedEmail');
+
+  if (token && user) {
+    if (userAuthLabel) userAuthLabel.textContent = user.username || user.email || '个人中心';
+    if (userAuthIcon) userAuthIcon.textContent = '👤';
+    if (btnUserAuth) {
+      btnUserAuth.title = `已登录: ${user.username || user.email} (点击管理账号)`;
+      btnUserAuth.style.borderColor = '#34d399';
+    }
+    if (dockUserTooltip) dockUserTooltip.textContent = `个人中心: ${user.username || user.email}`;
+    if (authUnloggedView) authUnloggedView.style.display = 'none';
+    if (authLoggedInView) authLoggedInView.style.display = 'block';
+    if (authLoggedUsername) authLoggedUsername.textContent = user.username || '知识库用户';
+    if (authLoggedEmail) authLoggedEmail.textContent = user.email || '';
+  } else {
+    if (userAuthLabel) userAuthLabel.textContent = '登录 / 注册';
+    if (userAuthIcon) userAuthIcon.textContent = '👤';
+    if (btnUserAuth) {
+      btnUserAuth.title = '用户登录 / 注册 / 个人中心';
+      btnUserAuth.style.borderColor = 'rgba(31,63,176,0.3)';
+    }
+    if (dockUserTooltip) dockUserTooltip.textContent = '用户登录 / 注册';
+    if (authUnloggedView) authUnloggedView.style.display = 'block';
+    if (authLoggedInView) authLoggedInView.style.display = 'none';
+  }
+}
+
+function openAuthModal() {
+  updateAuthUI();
+  openModal('authModal');
+}
+
+function setupAuthModal() {
+  const btnUserAuth = document.getElementById('btnUserAuth');
+  if (btnUserAuth) {
+    btnUserAuth.onclick = openAuthModal;
+  }
+
+  const tabLogin = document.getElementById('authTabLogin');
+  const tabReg = document.getElementById('authTabRegister');
+  const formLogin = document.getElementById('authLoginForm');
+  const formReg = document.getElementById('authRegisterForm');
+  const errLogin = document.getElementById('authLoginError');
+  const errReg = document.getElementById('authRegError');
+
+  if (tabLogin && tabReg && formLogin && formReg) {
+    tabLogin.onclick = () => {
+      tabLogin.classList.add('active');
+      tabReg.classList.remove('active');
+      formLogin.style.display = 'block';
+      formReg.style.display = 'none';
+      if (errLogin) errLogin.style.display = 'none';
+    };
+    tabReg.onclick = () => {
+      tabReg.classList.add('active');
+      tabLogin.classList.remove('active');
+      formLogin.style.display = 'none';
+      formReg.style.display = 'block';
+      if (errReg) errReg.style.display = 'none';
+    };
+  }
+
+  // 提交登录
+  const btnSubmitLogin = document.getElementById('btnSubmitLogin');
+  const emailInput = document.getElementById('authLoginEmail');
+  const pwdInput = document.getElementById('authLoginPassword');
+
+  async function handleLogin() {
+    const email = emailInput?.value.trim();
+    const password = pwdInput?.value.trim();
+    if (!email || !password) {
+      if (errLogin) {
+        errLogin.textContent = '请完整填写邮箱与密码';
+        errLogin.style.display = 'block';
+      }
+      return;
+    }
+    if (errLogin) errLogin.style.display = 'none';
+    if (btnSubmitLogin) {
+      btnSubmitLogin.disabled = true;
+      btnSubmitLogin.textContent = '⏳ 正在登录并连接...';
+    }
+
+    try {
+      const res = await safeFetch(apiUrl('/api/auth/login'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password })
+      }, 8000);
+
+      const json = await res.json();
+      if (res.ok && (json.code === 200 || json.data?.accessToken)) {
+        const payload = json.data || json;
+        localStorage.setItem('accessToken', payload.accessToken);
+        if (payload.refreshToken) localStorage.setItem('refreshToken', payload.refreshToken);
+        if (payload.user) localStorage.setItem('currentUser', JSON.stringify(payload.user));
+
+        updateAuthUI();
+        closeModal('authModal');
+        showToast(`欢迎回来，${payload.user?.username || '用户'}！`, 'success');
+
+        // 重新拉取用户私有知识库
+        await loadTree();
+        if (currentPath) {
+          await loadFile(currentPath);
+        } else {
+          await loadFile('INDEX.md');
+        }
+        if (typeof initShelfEngine === 'function') {
+          await initShelfEngine();
+        }
+      } else {
+        if (errLogin) {
+          errLogin.textContent = json.message || '登录失败，请核对账号与密码';
+          errLogin.style.display = 'block';
+        }
+      }
+    } catch (err) {
+      if (errLogin) {
+        errLogin.textContent = `网络错误: ${err.message}`;
+        errLogin.style.display = 'block';
+      }
+    } finally {
+      if (btnSubmitLogin) {
+        btnSubmitLogin.disabled = false;
+        btnSubmitLogin.textContent = '立即登录并同步';
+      }
+    }
+  }
+
+  if (formLogin) {
+    formLogin.onsubmit = (e) => {
+      e.preventDefault();
+      handleLogin();
+    };
+  }
+  if (btnSubmitLogin) {
+    btnSubmitLogin.onclick = handleLogin;
+  }
+
+  // 提交注册
+  const btnSubmitReg = document.getElementById('btnSubmitRegister');
+  const regUserInput = document.getElementById('authRegUsername');
+  const regEmailInput = document.getElementById('authRegEmail');
+  const regPwdInput = document.getElementById('authRegPassword');
+
+  async function handleRegister() {
+    const username = regUserInput?.value.trim();
+    const email = regEmailInput?.value.trim();
+    const password = regPwdInput?.value.trim();
+    if (!username || !email || !password) {
+      if (errReg) {
+        errReg.textContent = '请完整填写昵称、邮箱与密码';
+        errReg.style.display = 'block';
+      }
+      return;
+    }
+    if (password.length < 6) {
+      if (errReg) {
+        errReg.textContent = '密码长度至少需 6 位';
+        errReg.style.display = 'block';
+      }
+      return;
+    }
+    if (errReg) errReg.style.display = 'none';
+    if (btnSubmitReg) {
+      btnSubmitReg.disabled = true;
+      btnSubmitReg.textContent = '⏳ 正在创建知识库账号...';
+    }
+
+    try {
+      const res = await safeFetch(apiUrl('/api/auth/register'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, email, password })
+      }, 8000);
+
+      const json = await res.json();
+      if (res.ok && (json.code === 200 || json.code === 201 || json.data?.accessToken)) {
+        const payload = json.data || json;
+        localStorage.setItem('accessToken', payload.accessToken);
+        if (payload.refreshToken) localStorage.setItem('refreshToken', payload.refreshToken);
+        if (payload.user) localStorage.setItem('currentUser', JSON.stringify(payload.user));
+
+        updateAuthUI();
+        closeModal('authModal');
+        showToast(`注册成功！欢迎加入知识库，${payload.user?.username || username}！`, 'success');
+
+        await loadTree();
+        await loadFile('INDEX.md');
+        if (typeof initShelfEngine === 'function') {
+          await initShelfEngine();
+        }
+      } else {
+        if (errReg) {
+          errReg.textContent = json.message || '注册失败，该邮箱可能已被占用';
+          errReg.style.display = 'block';
+        }
+      }
+    } catch (err) {
+      if (errReg) {
+        errReg.textContent = `网络错误: ${err.message}`;
+        errReg.style.display = 'block';
+      }
+    } finally {
+      if (btnSubmitReg) {
+        btnSubmitReg.disabled = false;
+        btnSubmitReg.textContent = '注册新账号并登录';
+      }
+    }
+  }
+
+  if (formReg) {
+    formReg.onsubmit = (e) => {
+      e.preventDefault();
+      handleRegister();
+    };
+  }
+  if (btnSubmitReg) {
+    btnSubmitReg.onclick = handleRegister;
+  }
+
+  // 访客跳过
+  const btnGuest = document.getElementById('btnGuestContinue');
+  if (btnGuest) {
+    btnGuest.onclick = () => {
+      closeModal('authModal');
+      showToast('已进入访客体验模式，随时可在右上角登录', 'info');
+    };
+  }
+
+  // 登出
+  const btnLogout = document.getElementById('btnLogoutUser');
+  if (btnLogout) {
+    btnLogout.onclick = () => {
+      localStorage.removeItem('accessToken');
+      localStorage.removeItem('refreshToken');
+      localStorage.removeItem('currentUser');
+      updateAuthUI();
+      closeModal('authModal');
+      showToast('已安全退出，进入访客演示模式', 'info');
+      loadTree();
+      loadFile('INDEX.md');
+    };
+  }
+
+  // 切换账号
+  const btnSwitch = document.getElementById('btnSwitchAccount');
+  if (btnSwitch) {
+    btnSwitch.onclick = () => {
+      localStorage.removeItem('accessToken');
+      localStorage.removeItem('refreshToken');
+      localStorage.removeItem('currentUser');
+      updateAuthUI();
+      if (tabLogin) tabLogin.click();
+    };
+  }
+
+  // 监听无 Token 时 401 触发的登录要求事件
+  window.addEventListener('ai_kb_require_auth', () => {
+    const token = localStorage.getItem('accessToken');
+    if (!token) {
+      openAuthModal();
+    }
+  });
+
+  updateAuthUI();
+}
+
 // 14. Auto Update Checker
 let updateInfoCached = null;
 
@@ -3085,6 +3548,7 @@ async function initMainApp() {
   setupAiBridge();
   setupServerConfigModal();
   setupGitHubSyncUI();
+  setupAuthModal();
   setupUpdateListeners();
   setupExportCenter();
   setupPromptChips();
@@ -4295,8 +4759,12 @@ async function initShelfEngine() {
     });
   }
 
-  // ---- 15 Full Feature Click handlers ----
+  // ---- 16 Full Feature Click handlers ----
   const dockActions = {
+    'user-auth': () => {
+      if (typeof openAuthModal === 'function') openAuthModal();
+      else if (typeof openModal === 'function') openModal('authModal');
+    },
     'toggle-view': () => {
       if (currentViewMode === 'shelf') {
         setViewMode('split');

@@ -84,12 +84,19 @@ export async function silentRefreshToken(): Promise<string | null> {
   return refreshTokenPromise;
 }
 
+const lastToastMap = new Map<string, number>();
+
 /**
- * 全局轻量 Toast 提示器
+ * 全局轻量 Toast 提示器（集成 3 秒智能防重复节流）
  * 确保在纯浏览器环境中具备友好的无阻塞交互反馈
  */
 export function showToast(message: string, type: 'error' | 'success' | 'warning' | 'info' = 'info'): void {
-  if (typeof document === 'undefined') return;
+  if (typeof document === 'undefined' || !message) return;
+
+  const now = Date.now();
+  const lastTime = lastToastMap.get(message) || 0;
+  if (now - lastTime < 3000) return;
+  lastToastMap.set(message, now);
 
   let container = document.getElementById('app-toast-container');
   if (!container) {
@@ -276,8 +283,15 @@ export async function request<T = any>(
         }
       }
       const errMsg = json.message || `请求未成功 (状态码: ${json.code})`;
+      const hasToken = typeof localStorage !== 'undefined' && !!localStorage.getItem('accessToken');
       if (!skipToast && !isTauri) {
-        showToast(errMsg, 'error');
+        if (json.code === 401 && !hasToken) {
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('ai_kb_require_auth'));
+          }
+        } else {
+          showToast(errMsg, 'error');
+        }
       }
       const err: any = new Error(errMsg);
       err.code = json.code;
@@ -291,8 +305,13 @@ export async function request<T = any>(
       throw err;
     }
     const message = err.message || '网络连接失败，请检查知识库后端是否正常运行';
+    const hasToken = typeof localStorage !== 'undefined' && !!localStorage.getItem('accessToken');
     if (!skipToast && !err.code && !isTauri) {
-      showToast(message, 'error');
+      if ((err.message?.includes('401') || err.message?.includes('未登录') || err.message?.includes('登录已过期')) && !hasToken) {
+        // 访客未登录状态下静默拦截 401 报错 Toast，避免多接口并发刷屏
+      } else {
+        showToast(message, 'error');
+      }
     }
     throw err;
   }

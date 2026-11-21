@@ -76,7 +76,13 @@ export async function silentRefreshToken() {
   return refreshTokenPromise;
 }
 
+const lastToastMap = new Map();
 export function showToast(message, type = 'info') {
+  if (!message) return;
+  const now = Date.now();
+  const lastTime = lastToastMap.get(message) || 0;
+  if (now - lastTime < 3000) return;
+  lastToastMap.set(message, now);
   if (typeof document === 'undefined') return;
 
   let container = document.getElementById('app-toast-container');
@@ -252,8 +258,15 @@ export async function request(endpoint, options = {}) {
       }
 
       const errMsg = json.message || `请求未成功 (状态码: ${json.code})`;
+      const hasToken = typeof localStorage !== 'undefined' && !!localStorage.getItem('accessToken');
       if (!skipToast && !isTauri) {
-        showToast(errMsg, 'error');
+        if (json.code === 401 && !hasToken) {
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('ai_kb_require_auth'));
+          }
+        } else {
+          showToast(errMsg, 'error');
+        }
       }
       const err = new Error(errMsg);
       err.code = json.code;
@@ -267,8 +280,13 @@ export async function request(endpoint, options = {}) {
       throw err;
     }
     const message = err.message || '网络连接失败，请检查知识库后端是否正常运行';
+    const hasToken = typeof localStorage !== 'undefined' && !!localStorage.getItem('accessToken');
     if (!skipToast && !err.code && !isTauri) {
-      showToast(message, 'error');
+      if ((err.message?.includes('401') || err.message?.includes('未登录') || err.message?.includes('登录已过期')) && !hasToken) {
+        // 访客未登录状态下静默拦截 401 报错 Toast，避免多接口并发刷屏
+      } else {
+        showToast(message, 'error');
+      }
     }
     throw err;
   }

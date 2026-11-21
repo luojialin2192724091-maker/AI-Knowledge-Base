@@ -108,6 +108,10 @@
         </div>
 
         <div class="top-bar-actions">
+          <button class="btn-action" id="btnUserAuth" title="用户登录 / 注册 / 个人中心" style="padding:4px 10px; font-size:12px; display:inline-flex; align-items:center; gap:5px; border-radius:14px; background: rgba(31,63,176,0.12); border-color: rgba(31,63,176,0.3); color: var(--cobalt); font-weight: 600;">
+            <span id="userAuthIcon">👤</span>
+            <span id="userAuthLabel">登录 / 注册</span>
+          </button>
           <button class="btn-action" id="btnDocHistory" title="查看当前文档的 GitHub Git 历史版本" style="padding:4px 9px; font-size:12px; display:inline-flex; align-items:center; gap:4px; border-radius:6px;">
             <span>🕒</span> <span style="font-size:11px;">历史版本</span>
           </button>
@@ -313,6 +317,13 @@
     </div>
     <div id="desktopDock">
       <div class="dock-bar" id="dockBar">
+        <!-- 0. 用户账号与登录中心 -->
+        <div class="dock-item" data-action="user-auth" id="dockItemUserAuth">
+          <div class="dock-icon-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          </div>
+          <span class="dock-tooltip" id="dockUserTooltip">用户登录 / 注册</span>
+        </div>
         <!-- 1. 3D陈列 ↔ 工作台切换 -->
         <div class="dock-item" data-action="toggle-view" id="dockItemViewToggle">
           <div class="dock-icon-wrap">
@@ -991,6 +1002,83 @@
       </div>
       <div class="modal-footer">
         <button class="btn-action" data-close="versionHistoryModal">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 11. 用户身份登录与注册弹窗 (Authentication Modal) -->
+  <div class="modal-overlay" id="authModal">
+    <div class="modal-card" style="max-width: 440px; width: 92%;">
+      <div class="modal-header">
+        <div class="modal-title">
+          <span>🔐</span> 用户身份与云端知识库连接
+        </div>
+        <button class="modal-close" data-close="authModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <!-- 未登录状态视图 -->
+        <div id="authUnloggedView">
+          <div style="display: flex; gap: 8px; margin-bottom: 16px; border-bottom: 1px solid var(--border-light, rgba(255,255,255,0.1)); padding-bottom: 10px;">
+            <button type="button" id="authTabLogin" class="btn-action active" style="flex: 1; padding: 7px; font-weight: 600;">用户登录</button>
+            <button type="button" id="authTabRegister" class="btn-action" style="flex: 1; padding: 7px; font-weight: 600;">注册新账号</button>
+          </div>
+
+          <!-- 登录表单 -->
+          <form id="authLoginForm" onsubmit="return false;">
+            <div style="margin-bottom: 12px;">
+              <label style="display: block; font-size: 12px; margin-bottom: 4px; color: var(--text-dim);">电子邮箱 (Email)</label>
+              <input type="email" id="authLoginEmail" class="form-input" placeholder="输入注册邮箱，如 user@example.com" required style="width: 100%; box-sizing: border-box; padding: 8px 12px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-card); color: inherit;" />
+            </div>
+            <div style="margin-bottom: 14px;">
+              <label style="display: block; font-size: 12px; margin-bottom: 4px; color: var(--text-dim);">账户密码 (Password)</label>
+              <input type="password" id="authLoginPassword" class="form-input" placeholder="输入密码" required style="width: 100%; box-sizing: border-box; padding: 8px 12px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-card); color: inherit;" />
+            </div>
+            <div id="authLoginError" style="color: #e74c3c; font-size: 12px; margin-bottom: 10px; display: none;"></div>
+            <button type="submit" id="btnSubmitLogin" class="btn-action primary" style="width: 100%; padding: 10px; font-size: 14px; font-weight: 600; justify-content: center;">
+              立即登录并同步
+            </button>
+          </form>
+
+          <!-- 注册表单 -->
+          <form id="authRegisterForm" onsubmit="return false;" style="display: none;">
+            <div style="margin-bottom: 12px;">
+              <label style="display: block; font-size: 12px; margin-bottom: 4px; color: var(--text-dim);">用户昵称 (Username)</label>
+              <input type="text" id="authRegUsername" class="form-input" placeholder="设置用户名 (2-20位)" required style="width: 100%; box-sizing: border-box; padding: 8px 12px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-card); color: inherit;" />
+            </div>
+            <div style="margin-bottom: 12px;">
+              <label style="display: block; font-size: 12px; margin-bottom: 4px; color: var(--text-dim);">电子邮箱 (Email)</label>
+              <input type="email" id="authRegEmail" class="form-input" placeholder="输入常用邮箱" required style="width: 100%; box-sizing: border-box; padding: 8px 12px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-card); color: inherit;" />
+            </div>
+            <div style="margin-bottom: 14px;">
+              <label style="display: block; font-size: 12px; margin-bottom: 4px; color: var(--text-dim);">账户密码 (至少 6 位)</label>
+              <input type="password" id="authRegPassword" class="form-input" placeholder="设置安全密码" required style="width: 100%; box-sizing: border-box; padding: 8px 12px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-card); color: inherit;" />
+            </div>
+            <div id="authRegError" style="color: #e74c3c; font-size: 12px; margin-bottom: 10px; display: none;"></div>
+            <button type="submit" id="btnSubmitRegister" class="btn-action primary" style="width: 100%; padding: 10px; font-size: 14px; font-weight: 600; justify-content: center;">
+              注册新账号并登录
+            </button>
+          </form>
+
+          <div style="margin-top: 14px; text-align: center;">
+            <button type="button" id="btnGuestContinue" style="font-size: 12px; color: var(--text-dim); background: none; border: none; cursor: pointer; text-decoration: underline;">
+              暂时跳过，以访客模式浏览体验
+            </button>
+          </div>
+        </div>
+
+        <!-- 已登录状态视图 -->
+        <div id="authLoggedInView" style="display: none; text-align: center; padding: 16px 0;">
+          <div style="font-size: 48px; margin-bottom: 10px;">👤</div>
+          <div style="font-size: 17px; font-weight: 700; color: var(--text-main);" id="authLoggedUsername">User</div>
+          <div style="font-size: 13px; color: var(--text-dim); margin-bottom: 20px;" id="authLoggedEmail">user@example.com</div>
+          <div style="display: flex; gap: 10px; justify-content: center;">
+            <button type="button" id="btnLogoutUser" class="btn-action danger" style="padding: 7px 18px;">退出登录</button>
+            <button type="button" id="btnSwitchAccount" class="btn-action" style="padding: 7px 18px;">切换账号</button>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer" style="justify-content: flex-end;">
+        <button class="btn-action" data-close="authModal">关闭</button>
       </div>
     </div>
   </div>
