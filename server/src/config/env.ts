@@ -40,9 +40,7 @@ if (!process.env.JWT_ACCESS_SECRET && process.env.JWT_SECRET) {
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   PORT: z.coerce.number().default(3000),
-  DATABASE_URL: z.string({
-    required_error: 'DATABASE_URL 数据库连接串为必填项'
-  }).min(1, 'DATABASE_URL 不能为空'),
+  DATABASE_URL: z.string().optional().default('file:./dev.db').transform(val => (!val || val.trim() === '' ? 'file:./dev.db' : val)),
   JWT_ACCESS_SECRET: z.string({
     required_error: 'JWT_ACCESS_SECRET 身份鉴权密钥为必填项'
   }).min(32, 'JWT_ACCESS_SECRET 密钥长度不得少于 32 位字符 (请执行 npm run gen:secrets 生成生产级高熵密钥)'),
