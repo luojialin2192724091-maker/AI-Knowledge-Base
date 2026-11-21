@@ -1,12 +1,16 @@
 ﻿// AI Knowledge App Frontend Logic
 import { KnowledgeApi } from '/src/api/knowledgeApi.js';
+import { githubSyncService } from '/src/services/githubSync.js';
 import {
   resolveFileUrl,
   resolveImageUrl,
   resolvePdfUrl,
   resolveApiUrl,
   getStaticFileBaseUrl,
-  getApiBaseUrl
+  getApiBaseUrl,
+  fetchAuthenticatedBlobUrl,
+  revokeAuthenticatedBlobUrl,
+  revokeAllAuthenticatedBlobUrls
 } from '/src/utils/assetUrl.js';
 
 const CURRENT_VERSION = '1.3.0';
@@ -59,6 +63,23 @@ let isDirty = false;
 let treeData = [];
 let serverInfo = null;
 let currentViewMode = 'shelf';
+
+// 阶段 16: 私有资源 Blob 内存管理与鉴权预览 URL 跟踪
+let currentPreviewBlobUrl = null;
+let currentMarkdownBlobUrls = [];
+
+function clearCurrentPreviewBlobs() {
+  if (currentPreviewBlobUrl) {
+    revokeAuthenticatedBlobUrl(currentPreviewBlobUrl);
+    currentPreviewBlobUrl = null;
+  }
+  if (currentMarkdownBlobUrls && currentMarkdownBlobUrls.length > 0) {
+    currentMarkdownBlobUrls.forEach((url) => {
+      revokeAuthenticatedBlobUrl(url);
+    });
+    currentMarkdownBlobUrls = [];
+  }
+}
 
 // DOM Elements
 const sidebar = document.getElementById('sidebar');
@@ -322,6 +343,17 @@ const NativeTauriFs = {
       return null;
     }
   },
+  async writeBinary(path, bytes) {
+    const invoke = getTauriInvoke();
+    if (!invoke) throw new Error('Tauri invoke unavailable');
+    await invoke('plugin:fs|write_file', bytes, {
+      headers: {
+        path: encodeURIComponent(path),
+        options: JSON.stringify({})
+      }
+    });
+    return true;
+  },
   async openDialog(options) {
     const invoke = getTauriInvoke();
     if (!invoke) return null;
@@ -406,8 +438,11 @@ const StorageDriver = {
       localStorage.setItem('ai_kb_tauri_root_path', saved);
       console.log('StorageDriver: Auto-loaded remembered Tauri directory:', this.tauriRoot);
     } else {
-      console.log('StorageDriver: Default path not found, opening native dialog...');
-      await this.pickDirectoryTauri();
+      // Fallback directly to defaultPath
+      this.tauriRoot = defaultPath;
+      this.dirName = 'knowledge_base';
+      localStorage.setItem('ai_kb_tauri_root_path', defaultPath);
+      console.log('StorageDriver: Defaulted to directory:', this.tauriRoot);
     }
   },
 
@@ -491,9 +526,11 @@ const StorageDriver = {
       if (entry.isDirectory) {
         const children = await this.scanDirectoryTauri(rootPath, itemRelPath);
         result.push({
+          id: itemRelPath,
           name: entry.name,
-          type: 'directory',
+          path: itemRelPath,
           relPath: itemRelPath,
+          type: 'directory',
           children
         });
       } else if (entry.isFile) {
@@ -508,10 +545,16 @@ const StorageDriver = {
           }
         } catch (e) {}
 
+        const isPdf = ext === '.pdf';
+        const isImg = ['.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp', '.ico'].includes(ext);
+        const type = isPdf ? 'pdf' : (isImg ? 'image' : (['.py', '.js', '.ts', '.css', '.html', '.sh', '.json'].includes(ext) ? 'code' : 'markdown'));
+
         result.push({
+          id: itemRelPath,
           name: entry.name,
-          type: 'file',
+          path: itemRelPath,
           relPath: itemRelPath,
+          type,
           size,
           mtime,
           ext
@@ -562,6 +605,7 @@ const StorageDriver = {
             ext,
             size: bytes.byteLength,
             binary: true,
+            bytes,
             url
           };
         } else {
@@ -632,7 +676,11 @@ const StorageDriver = {
             await this.tauriFs.mkdir(parentDir, { recursive: true });
           }
         }
-        await this.tauriFs.writeTextFile(fullPath, content);
+        if (content instanceof Uint8Array) {
+          await this.tauriFs.writeBinary(fullPath, content);
+        } else {
+          await this.tauriFs.writeTextFile(fullPath, content);
+        }
         return { success: true, savedPath: relPath };
       } catch (err) {
         return { success: false, error: err.message };
@@ -697,6 +745,16 @@ if (typeof window !== 'undefined') {
 
 // 1. Initialize Server Status & QR Info
 async function initStatus() {
+  if (StorageDriver.mode === 'tauri') {
+    serverInfo = { primaryIp: '127.0.0.1 (本地直读)', mobileUrl: 'Tauri 原生桌面端' };
+    const badgeIp = document.getElementById('badgeIp');
+    if (badgeIp) badgeIp.textContent = '本地桌面直读';
+    const badgeIpTop = document.getElementById('badgeIpTop');
+    if (badgeIpTop) badgeIpTop.textContent = '本地桌面直读';
+    const btnServerStatusTop = document.getElementById('btnServerStatusTop');
+    if (btnServerStatusTop) btnServerStatusTop.onclick = () => openModal('serverConfigModal');
+    return;
+  }
   try {
     const res = await safeFetch(apiUrl('/api/status'));
     const data = await res.json();
@@ -945,18 +1003,42 @@ async function loadFile(relPath) {
       if (el.textContent.includes(fileName)) el.classList.add('active');
     });
 
+    clearCurrentPreviewBlobs();
+
     if (doc.type === 'pdf') {
-      const pdfUrl = doc.fileUrl || resolvePdfUrl(doc.path || fileName);
+      const rawPdfUrl = doc.fileUrl || resolvePdfUrl(doc.path || fileName);
       if (fileEditor) {
-        fileEditor.value = `[PDF 文献文档]: ${fileName}\n路径: ${doc.path}\n预览地址: ${pdfUrl}`;
+        fileEditor.value = `[PDF 文献文档]: ${fileName}\n路径: ${doc.path}\n预览地址: ${rawPdfUrl}`;
         fileEditor.disabled = true;
       }
       if (previewContent) {
         previewContent.innerHTML = `
           <h2>📕 PDF 文件预览</h2>
           <p>文件已存储在：<code>${doc.path}</code></p>
-          <iframe src="${pdfUrl}" style="width:100%; height:600px; border:1px solid var(--border-color); border-radius:8px;"></iframe>
+          <div id="pdfLoadingNotice" style="padding: 24px; text-align: center; color: var(--text-dim);">
+            <div class="pulse-dot" style="display:inline-block; margin-right:8px;"></div>正在安全获取私有 PDF 授权数据流...
+          </div>
+          <iframe id="pdfPreviewIframe" style="width:100%; height:600px; border:1px solid var(--border-color); border-radius:8px; display:none;"></iframe>
         `;
+
+        (async () => {
+          try {
+            const blobUrl = await fetchAuthenticatedBlobUrl(rawPdfUrl);
+            currentPreviewBlobUrl = blobUrl;
+            const iframe = document.getElementById('pdfPreviewIframe');
+            const notice = document.getElementById('pdfLoadingNotice');
+            if (iframe) {
+              iframe.src = blobUrl;
+              iframe.style.display = 'block';
+            }
+            if (notice) notice.style.display = 'none';
+          } catch (err) {
+            const notice = document.getElementById('pdfLoadingNotice');
+            if (notice) {
+              notice.innerHTML = `<span style="color:var(--error, #e74c3c)">❌ 私有 PDF 鉴权加载失败: ${err.message}</span>`;
+            }
+          }
+        })();
       }
       isDirty = false;
       updateSaveIndicator();
@@ -964,17 +1046,39 @@ async function loadFile(relPath) {
     }
 
     if (doc.type === 'image') {
-      const imgUrl = doc.fileUrl || resolveImageUrl(doc.path || fileName);
+      const rawImgUrl = doc.fileUrl || resolveImageUrl(doc.path || fileName);
       if (fileEditor) {
-        fileEditor.value = `[图片媒体文件]: ${fileName}\n路径: ${doc.path}\n预览地址: ${imgUrl}`;
+        fileEditor.value = `[图片媒体文件]: ${fileName}\n路径: ${doc.path}\n预览地址: ${rawImgUrl}`;
         fileEditor.disabled = true;
       }
       if (previewContent) {
         previewContent.innerHTML = `
           <h2>🖼️ 图片预览</h2>
           <p>相对引用路径：<code>${doc.path}</code></p>
-          <img src="${imgUrl}" style="max-width:100%; border-radius:8px;" />
+          <div id="imgLoadingNotice" style="padding: 24px; text-align: center; color: var(--text-dim);">
+            <div class="pulse-dot" style="display:inline-block; margin-right:8px;"></div>正在安全获取私有图片授权数据流...
+          </div>
+          <img id="imgPreviewEl" style="max-width:100%; border-radius:8px; display:none;" />
         `;
+
+        (async () => {
+          try {
+            const blobUrl = await fetchAuthenticatedBlobUrl(rawImgUrl);
+            currentPreviewBlobUrl = blobUrl;
+            const imgEl = document.getElementById('imgPreviewEl');
+            const notice = document.getElementById('imgLoadingNotice');
+            if (imgEl) {
+              imgEl.src = blobUrl;
+              imgEl.style.display = 'block';
+            }
+            if (notice) notice.style.display = 'none';
+          } catch (err) {
+            const notice = document.getElementById('imgLoadingNotice');
+            if (notice) {
+              notice.innerHTML = `<span style="color:var(--error, #e74c3c)">❌ 私有图片鉴权加载失败: ${err.message}</span>`;
+            }
+          }
+        })();
       }
       isDirty = false;
       updateSaveIndicator();
@@ -1141,6 +1245,27 @@ function updatePreview() {
   updateDocStats(raw);
   enhanceCodeBlocks();
   generateToc();
+
+  // 阶段 16: 异步将 Markdown 内渲染的私有图片转为带鉴权头的 Blob URL
+  if (currentMarkdownBlobUrls && currentMarkdownBlobUrls.length > 0) {
+    currentMarkdownBlobUrls.forEach((url) => {
+      revokeAuthenticatedBlobUrl(url);
+    });
+    currentMarkdownBlobUrls = [];
+  }
+  const renderedImgs = previewContent.querySelectorAll('img');
+  renderedImgs.forEach(async (img) => {
+    const src = img.getAttribute('src');
+    if (src && !src.startsWith('blob:') && !src.startsWith('data:') && !src.startsWith('http://') && !src.startsWith('https://')) {
+      try {
+        const bUrl = await fetchAuthenticatedBlobUrl(src);
+        currentMarkdownBlobUrls.push(bUrl);
+        img.src = bUrl;
+      } catch (e) {
+        // 保持原 src
+      }
+    }
+  });
 }
 
 // 4.1 Document Stats (Word Count & Reading Time)
@@ -1468,6 +1593,13 @@ async function saveFile() {
       updateSaveIndicator();
       showToast('文件保存成功！本地磁盘已同步写入');
       loadTree(searchInput ? searchInput.value : '');
+
+      // GitHub 私有仓库自动静默云备份 (若已配置)
+      if (githubSyncService.isConfigured() && githubSyncService.getConfig().autoSyncOnSave) {
+        githubSyncService.pushFileToGitHub(currentPath, fileEditor.value).catch(e => {
+          console.warn('GitHub 静默同步警告:', e);
+        });
+      }
     } else {
       showToast('保存失败', 'error');
       if (saveIndicator) saveIndicator.textContent = '保存出错';
@@ -2495,6 +2627,265 @@ function setupServerConfigModal() {
   }
 }
 
+// 13.5 GitHub Private Repo Cloud Sync UI & Git Version History
+function setupGitHubSyncUI() {
+  const ghTokenInput = document.getElementById('ghTokenInput');
+  const ghOwnerInput = document.getElementById('ghOwnerInput');
+  const ghRepoInput = document.getElementById('ghRepoInput');
+  const ghBranchInput = document.getElementById('ghBranchInput');
+  const ghAutoSyncCheckbox = document.getElementById('ghAutoSyncCheckbox');
+  const btnToggleTokenVis = document.getElementById('btnToggleTokenVis');
+  const btnTestGitHub = document.getElementById('btnTestGitHub');
+  const btnSyncNow = document.getElementById('btnSyncNow');
+  const ghTestResult = document.getElementById('ghTestResult');
+  const githubStatusBadge = document.getElementById('githubStatusBadge');
+  const btnCloudSync = document.getElementById('btnCloudSync');
+  const syncIcon = document.getElementById('syncIcon');
+  const syncLabel = document.getElementById('syncLabel');
+  const btnDocHistory = document.getElementById('btnDocHistory');
+
+  // Load existing config
+  const cfg = githubSyncService.getConfig();
+  if (ghTokenInput) ghTokenInput.value = cfg.token || '';
+  if (ghOwnerInput) ghOwnerInput.value = cfg.owner || '';
+  if (ghRepoInput) ghRepoInput.value = cfg.repo || '';
+  if (ghBranchInput) ghBranchInput.value = cfg.branch || 'main';
+  if (ghAutoSyncCheckbox) ghAutoSyncCheckbox.checked = cfg.autoSyncOnSave !== false;
+
+  function updateBadge() {
+    if (!githubStatusBadge) return;
+    if (githubSyncService.isConfigured()) {
+      const c = githubSyncService.getConfig();
+      githubStatusBadge.textContent = `${c.owner}/${c.repo} (${c.branch})`;
+      githubStatusBadge.style.background = 'rgba(52, 211, 153, 0.2)';
+      githubStatusBadge.style.color = '#34d399';
+    } else {
+      githubStatusBadge.textContent = '未配置';
+      githubStatusBadge.style.background = 'rgba(255, 255, 255, 0.1)';
+      githubStatusBadge.style.color = 'var(--text-dim)';
+    }
+  }
+  updateBadge();
+
+  // Toggle token visibility
+  if (btnToggleTokenVis && ghTokenInput) {
+    btnToggleTokenVis.onclick = () => {
+      const isPwd = ghTokenInput.type === 'password';
+      ghTokenInput.type = isPwd ? 'text' : 'password';
+      btnToggleTokenVis.textContent = isPwd ? '🙈' : '👁️';
+    };
+  }
+
+  // Save on input change
+  function saveCurrentInputs() {
+    if (!ghTokenInput || !ghOwnerInput || !ghRepoInput) return;
+    githubSyncService.saveConfig({
+      token: ghTokenInput.value.trim(),
+      owner: ghOwnerInput.value.trim(),
+      repo: ghRepoInput.value.trim(),
+      branch: (ghBranchInput ? ghBranchInput.value.trim() : '') || 'main',
+      autoSyncOnSave: ghAutoSyncCheckbox ? ghAutoSyncCheckbox.checked : true
+    });
+    updateBadge();
+  }
+
+  [ghTokenInput, ghOwnerInput, ghRepoInput, ghBranchInput, ghAutoSyncCheckbox].forEach(el => {
+    if (el) {
+      el.addEventListener('change', saveCurrentInputs);
+      el.addEventListener('blur', saveCurrentInputs);
+    }
+  });
+
+  // Test connection
+  if (btnTestGitHub) {
+    btnTestGitHub.onclick = async () => {
+      saveCurrentInputs();
+      if (ghTestResult) {
+        ghTestResult.innerHTML = '<span style="color:#60a5fa;">⏳ 连接测试中...</span>';
+      }
+      const testRes = await githubSyncService.testConnection();
+      if (ghTestResult) {
+        ghTestResult.innerHTML = testRes.success
+          ? `<span style="color:#34d399;">${testRes.message}</span>`
+          : `<span style="color:#f87171;">❌ ${testRes.message}</span>`;
+      }
+      showToast(testRes.success ? 'GitHub 仓库连接成功！' : testRes.message, testRes.success ? 'success' : 'error');
+    };
+  }
+
+  // Full two-way sync
+  if (btnSyncNow) {
+    btnSyncNow.onclick = async () => {
+      saveCurrentInputs();
+      if (!githubSyncService.isConfigured()) {
+        showToast('请先填写 GitHub Token、Owner 与 Repo', 'error');
+        return;
+      }
+      btnSyncNow.disabled = true;
+      btnSyncNow.innerHTML = '<span>⏳ 正在同步...</span>';
+      const res = await githubSyncService.syncWorkspace(StorageDriver, (status) => {
+        if (ghTestResult) ghTestResult.innerHTML = `<span style="color:#60a5fa;">${status.message}</span>`;
+      });
+      btnSyncNow.disabled = false;
+      btnSyncNow.innerHTML = '<span>🔄 立即双向同步全库</span>';
+      if (res.success) {
+        showToast(`云同步成功！拉取 ${res.pulled} 个，上传 ${res.pushed} 个`, 'success');
+        await loadTree();
+        await loadFile(currentPath);
+      } else {
+        showToast(`云同步完成 (部分异常): ${res.errors.join('; ')}`, 'warning');
+      }
+    };
+  }
+
+  // Top-bar Cloud Sync button
+  if (btnCloudSync) {
+    btnCloudSync.onclick = async () => {
+      if (!githubSyncService.isConfigured()) {
+        openServerConfigModal();
+        showToast('请先配置 GitHub 私有仓库凭证', 'info');
+        return;
+      }
+      showToast('开始与 GitHub 云端双向同步...', 'info');
+      const res = await githubSyncService.syncWorkspace(StorageDriver);
+      if (res.success) {
+        showToast(`云同步成功！拉取 ${res.pulled} 个，上传 ${res.pushed} 个`, 'success');
+        await loadTree();
+        await loadFile(currentPath);
+      } else {
+        showToast(`云同步完成: ${res.errors.join('; ')}`, 'warning');
+      }
+    };
+  }
+
+  // Listen to sync state changes for top bar pill
+  githubSyncService.onStateChange((evt) => {
+    if (!btnCloudSync || !syncIcon || !syncLabel) return;
+    if (evt.state === 'syncing') {
+      syncIcon.textContent = '🔄';
+      syncIcon.style.display = 'inline-block';
+      syncLabel.textContent = '同步中...';
+      btnCloudSync.style.borderColor = '#60a5fa';
+      btnCloudSync.style.color = '#60a5fa';
+    } else if (evt.state === 'success') {
+      syncIcon.textContent = '☁️';
+      syncLabel.textContent = '已同步';
+      btnCloudSync.style.borderColor = '#34d399';
+      btnCloudSync.style.color = '#34d399';
+      setTimeout(() => {
+        if (syncLabel.textContent === '已同步') {
+          syncLabel.textContent = '云同步';
+          btnCloudSync.style.borderColor = '';
+          btnCloudSync.style.color = '';
+        }
+      }, 4000);
+    } else if (evt.state === 'error') {
+      syncIcon.textContent = '⚠️';
+      syncLabel.textContent = '同步异常';
+      btnCloudSync.style.borderColor = '#f87171';
+      btnCloudSync.style.color = '#f87171';
+    } else {
+      syncIcon.textContent = '☁️';
+      syncLabel.textContent = '云同步';
+      btnCloudSync.style.borderColor = '';
+      btnCloudSync.style.color = '';
+    }
+  });
+
+  // Setup Document Version History Modal
+  if (btnDocHistory) {
+    btnDocHistory.onclick = async () => {
+      if (!githubSyncService.isConfigured()) {
+        openServerConfigModal();
+        showToast('请先配置 GitHub 私有仓库凭证以查看 Git 版本历史', 'info');
+        return;
+      }
+      openModal('versionHistoryModal');
+      const docPathInfo = document.getElementById('historyDocPathInfo');
+      const listContainer = document.getElementById('historyListContainer');
+      if (docPathInfo) docPathInfo.textContent = `当前文档：${currentPath}`;
+      if (listContainer) {
+        listContainer.innerHTML = '<div style="padding: 24px; text-align: center; color: var(--text-dim);">⏳ 正在查询 GitHub Git 提交记录...</div>';
+      }
+
+      const history = await githubSyncService.getFileHistory(currentPath);
+      if (!listContainer) return;
+
+      if (!history || history.length === 0) {
+        listContainer.innerHTML = `
+          <div style="padding: 32px 16px; text-align: center; color: var(--text-dim);">
+            <div style="font-size: 24px; margin-bottom: 8px;">📜</div>
+            <div>云端暂无 <b>${currentPath}</b> 的历史提交记录</div>
+            <div style="font-size: 11px; margin-top: 6px; color: var(--text-muted);">保存文档或点击“立即双向同步”后即可生成 Git 版本</div>
+          </div>
+        `;
+        return;
+      }
+
+      listContainer.innerHTML = '';
+      history.forEach((item, idx) => {
+        const row = document.createElement('div');
+        row.style.cssText = `
+          padding: 12px 14px;
+          margin-bottom: 8px;
+          border-radius: 8px;
+          background: rgba(255, 255, 255, 0.04);
+          border: 1px solid rgba(255, 255, 255, 0.08);
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+        `;
+
+        const isLatest = idx === 0;
+        const dateStr = item.date ? new Date(item.date).toLocaleString('zh-CN') : '';
+
+        row.innerHTML = `
+          <div style="flex: 1; overflow: hidden;">
+            <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px;">
+              <code style="background: rgba(96, 165, 250, 0.15); color: #60a5fa; padding: 2px 6px; border-radius: 4px; font-size: 11px;">${item.shortSha}</code>
+              ${isLatest ? '<span style="font-size: 10px; background: rgba(52, 211, 153, 0.2); color: #34d399; padding: 1px 6px; border-radius: 10px;">最新提交</span>' : ''}
+              <span style="font-size: 11px; color: var(--text-muted);">${item.author} · ${dateStr}</span>
+            </div>
+            <div style="font-size: 13px; color: var(--text-main); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+              ${item.message}
+            </div>
+          </div>
+          <div style="display: flex; gap: 6px; flex-shrink: 0;">
+            <button class="btn-action btn-sm btn-rollback" data-sha="${item.sha}" style="font-size: 11px; padding: 4px 10px;">
+              <span>⏪ 回退到此版</span>
+            </button>
+          </div>
+        `;
+
+        const btnRollback = row.querySelector('.btn-rollback');
+        if (btnRollback) {
+          btnRollback.onclick = async () => {
+            if (!confirm(`确定要将当前文档回退至版本 [${item.shortSha}] 吗？\n提交信息: ${item.message}`)) return;
+            btnRollback.textContent = '读取中...';
+            try {
+              const oldContent = await githubSyncService.getFileContentAtCommit(currentPath, item.sha);
+              if (fileEditor) {
+                fileEditor.value = oldContent;
+                currentContent = oldContent;
+                updatePreview();
+              }
+              await StorageDriver.writeFile(currentPath, oldContent);
+              closeModal('versionHistoryModal');
+              showToast(`已成功将文档回退至版本 [${item.shortSha}]`, 'success');
+            } catch (err) {
+              showToast(`回退版本失败: ${err.message}`, 'error');
+              btnRollback.textContent = '⏪ 回退到此版';
+            }
+          };
+        }
+
+        listContainer.appendChild(row);
+      });
+    };
+  }
+}
+
 // 14. Auto Update Checker
 let updateInfoCached = null;
 
@@ -2502,6 +2893,16 @@ async function checkForUpdates(manual = false) {
   const statusText = document.getElementById('updateCheckStatusText');
   if (manual && statusText) {
     statusText.textContent = '正在检测最新版本...';
+  }
+
+  if (StorageDriver.mode === 'tauri') {
+    if (statusText) {
+      statusText.textContent = `当前为本地原生桌面版 (v${CURRENT_VERSION}) · 状态良好`;
+    }
+    if (manual) {
+      showToast(`当前本地桌面版 v${CURRENT_VERSION} 已是最新`);
+    }
+    return;
   }
 
   try {
@@ -2683,10 +3084,17 @@ window.addEventListener('DOMContentLoaded', async () => {
   setupModals();
   setupAiBridge();
   setupServerConfigModal();
+  setupGitHubSyncUI();
   setupUpdateListeners();
   setupExportCenter();
   setupPromptChips();
   renderRecentTabs();
+
+  // 1. Initialize Storage Engine FIRST so that native providers and paths are ready
+  window.StorageDriver = StorageDriver;
+  await StorageDriver.init();
+
+  // 2. Initialize 3D Shelf Engine with ready storage driver
   await initShelfEngine();
 
   const btnToggleTocEl = document.getElementById('btnToggleToc');
@@ -2694,8 +3102,6 @@ window.addEventListener('DOMContentLoaded', async () => {
   const btnCloseTocEl = document.getElementById('btnCloseToc');
   if (btnCloseTocEl) btnCloseTocEl.onclick = closeToc;
 
-  // Initialize Storage Engine (Auto-detects File System Access API / Desktop Shell / Server)
-  await StorageDriver.init();
   await initStatus();
   await loadTree();
 
@@ -3932,6 +4338,12 @@ async function initShelfEngine() {
       if (searchPanel) searchPanel.style.display = 'none';
       updateDockActiveStates();
     }
+  });
+
+  // 阶段 16: 页面卸载时注销所有 Blob URL 释放内存
+  window.addEventListener('beforeunload', () => {
+    clearCurrentPreviewBlobs();
+    revokeAllAuthenticatedBlobUrls();
   });
 
 })();

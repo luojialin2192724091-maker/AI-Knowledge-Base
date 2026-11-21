@@ -3,6 +3,7 @@ import cors from 'cors';
 import path from 'node:path';
 import fs from 'node:fs';
 import apiRouter from './routes/index.js';
+import { authGuard } from './middlewares/authGuard.js';
 import { errorHandler } from './middlewares/errorHandler.js';
 import { ENV } from './config/env.js';
 import { successResponse } from './types/knowledge.js';
@@ -26,11 +27,11 @@ app.use(
 app.use(express.json({ limit: '100mb' }));
 app.use(express.urlencoded({ extended: true, limit: '100mb' }));
 
-// 3. 动态业务资源静态托管（动静分离规范：映射 /uploads 指向 server/storage 目录）
-app.use('/uploads', express.static(ENV.STORAGE_DIR));
-app.use('/storage', express.static(ENV.STORAGE_DIR));
+// 3. 动态业务资源静态托管（私有文件需携带 Bearer Token 进行访问保护）
+app.use('/uploads', authGuard, express.static(ENV.STORAGE_DIR));
+app.use('/storage', authGuard, express.static(ENV.STORAGE_DIR));
 // 兼容旧知识库原始文件静态访问
-app.use('/uploads/kb', express.static(ENV.KB_DIR));
+app.use('/uploads/kb', authGuard, express.static(ENV.KB_DIR));
 
 // 4. 健康检查探针（按阶段 12 契约返回 status: "ok" 与 message: "success"）
 app.get('/api/health', (req, res) => {
@@ -52,29 +53,37 @@ app.get('/api/health', (req, res) => {
 // 5. 挂载业务路由总入口
 app.use('/api', apiRouter);
 
-// 6. 前端静态单页应用托管（生产环境优先托管 dist，开发环境兜底 public）
-const distDir = path.resolve(process.cwd(), 'dist');
-const publicDir = path.resolve(process.cwd(), 'public');
+// 6. 前端静态单页应用托管与 SPA 路由回退 (Production Static Hosting & SPA Fallback)
+// 当 NODE_ENV 为 production 或打包产物存在时，优先匹配 ../dist 与 dist
+const candidateDistDirs = [
+  process.env.FRONTEND_DIST_DIR,
+  path.resolve(process.cwd(), '../dist'),
+  path.resolve(process.cwd(), 'dist'),
+  path.resolve(process.cwd(), '../public'),
+  path.resolve(process.cwd(), 'public')
+].filter(Boolean) as string[];
 
-if (fs.existsSync(distDir)) {
-  app.use(express.static(distDir));
+let resolvedFrontendDir: string | null = null;
+for (const dir of candidateDistDirs) {
+  if (fs.existsSync(dir) && fs.existsSync(path.join(dir, 'index.html'))) {
+    resolvedFrontendDir = dir;
+    break;
+  }
+}
+
+if (resolvedFrontendDir) {
+  app.use(express.static(resolvedFrontendDir));
+  // SPA 前端路由回退：所有非 /api/*、/uploads/*、/storage/* 的 GET 请求统一返回 index.html
   app.use((req, res, next) => {
-    if (req.method !== 'GET' || req.path.startsWith('/api') || req.path.startsWith('/uploads') || req.path.startsWith('/storage')) {
+    if (
+      req.method !== 'GET' ||
+      req.path.startsWith('/api') ||
+      req.path.startsWith('/uploads') ||
+      req.path.startsWith('/storage')
+    ) {
       return next();
     }
-    const indexPath = path.join(distDir, 'index.html');
-    if (fs.existsSync(indexPath)) {
-      return res.sendFile(indexPath);
-    }
-    next();
-  });
-} else if (fs.existsSync(publicDir)) {
-  app.use(express.static(publicDir));
-  app.use((req, res, next) => {
-    if (req.method !== 'GET' || req.path.startsWith('/api') || req.path.startsWith('/uploads') || req.path.startsWith('/storage')) {
-      return next();
-    }
-    const indexPath = path.join(publicDir, 'index.html');
+    const indexPath = path.join(resolvedFrontendDir!, 'index.html');
     if (fs.existsSync(indexPath)) {
       return res.sendFile(indexPath);
     }
@@ -84,5 +93,33 @@ if (fs.existsSync(distDir)) {
 
 // 7. 全局统一错误处理中间件
 app.use(errorHandler);
+
+// 8. 当作为主执行文件运行（如 node dist/app.js）时，自动拉起监听服务
+const isDirectRun = process.argv[1] && (
+  process.argv[1].endsWith('app.js') ||
+  process.argv[1].endsWith('app.ts')
+);
+
+if (isDirectRun) {
+  const port = Number(process.env.PORT) || ENV.PORT || 3000;
+  // 确保初始默认工作区与基础节点
+  import('./services/workspaceService.js').then(({ default: workspaceService }) => {
+    import('./services/fileService.js').then(({ default: fileService }) => {
+      workspaceService.getDefaultWorkspace().then((defaultWs) => {
+        fileService.ensureInitialNodes(defaultWs.id).catch(() => {});
+      }).catch(() => {});
+    });
+  });
+
+  app.listen(port, () => {
+    console.log('====================================================');
+    console.log(`🚀 [Production] AI 通用知识库服务已启动!`);
+    console.log(`📡 服务监听端口: http://0.0.0.0:${port}`);
+    console.log(`📚 API 接口前缀: http://0.0.0.0:${port}/api`);
+    console.log(`📁 动态存储目录: ${ENV.STORAGE_DIR}`);
+    console.log(`💾 数据库: ${ENV.DATABASE_URL}`);
+    console.log('====================================================');
+  });
+}
 
 export default app;

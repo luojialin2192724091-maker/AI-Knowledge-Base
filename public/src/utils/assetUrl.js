@@ -1,5 +1,5 @@
 /**
- * 阶段 09: 动静分离 - 动态业务文件 URL 动态解析与环境抽象工具 (JavaScript ESM 版本)
+ * 阶段 09 & 16: 动静分离与私有资源 Blob 鉴权渲染工具 (JavaScript ESM 版本)
  */
 
 /**
@@ -50,8 +50,6 @@ export function getApiBaseUrl() {
 
 /**
  * 动态拼接用户上传的动态业务文件（图片、PDF、附件）的完整访问 URL
- * 严禁在 UI 组件内写死绝对路径或固定端口
- * 
  * @param {string} relativePath - 用户文件相对路径
  * @returns {string} 规范化的静态资源访问 URL
  */
@@ -75,7 +73,7 @@ export function resolveFileUrl(relativePath) {
   const base = getStaticFileBaseUrl().replace(/\/+$/, '');
   let cleanPath = trimmed.replace(/\\/g, '/');
 
-  // 2. 清理历史遗留硬编码前缀，转为标准统一动态目录
+  // 2. 清理历史遗留硬编码前缀
   if (cleanPath.startsWith('/storage/uploads/')) {
     cleanPath = cleanPath.replace(/^\/storage\/uploads\//, '');
   } else if (cleanPath.startsWith('storage/uploads/')) {
@@ -95,29 +93,14 @@ export function resolveFileUrl(relativePath) {
   return `${base}/${cleanPath}`;
 }
 
-/**
- * 动态拼接图片文件的完整访问 URL
- * @param {string} relativePath
- * @returns {string}
- */
 export function resolveImageUrl(relativePath) {
   return resolveFileUrl(relativePath);
 }
 
-/**
- * 动态拼接 PDF 文件的完整访问 URL
- * @param {string} relativePath
- * @returns {string}
- */
 export function resolvePdfUrl(relativePath) {
   return resolveFileUrl(relativePath);
 }
 
-/**
- * 动态拼接 API 请求端点
- * @param {string} endpoint
- * @returns {string}
- */
 export function resolveApiUrl(endpoint) {
   if (!endpoint || typeof endpoint !== 'string') return '';
   const trimmed = endpoint.trim();
@@ -129,12 +112,79 @@ export function resolveApiUrl(endpoint) {
   return `${base}/${cleanEndpoint}`;
 }
 
+const activeBlobUrlSet = new Set();
+
+/**
+ * 阶段 16: 带鉴权头的私有资源二进制 Blob 请求
+ */
+export async function fetchAuthenticatedBlob(urlOrPath) {
+  const targetUrl = resolveFileUrl(urlOrPath);
+  const token = typeof localStorage !== 'undefined' ? localStorage.getItem('accessToken') : null;
+  const headers = {};
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+
+  const res = await fetch(targetUrl, {
+    method: 'GET',
+    headers
+  });
+
+  if (!res.ok) {
+    throw new Error(`加载私有资源失败 (HTTP ${res.status})`);
+  }
+
+  return res.blob();
+}
+
+/**
+ * 将私有资源转为安全的本地 ObjectURL 供 <img> 或 PDF iframe 渲染
+ */
+export async function fetchAuthenticatedBlobUrl(urlOrPath) {
+  const trimmed = (urlOrPath || '').trim();
+  if (trimmed.startsWith('blob:') || trimmed.startsWith('data:')) {
+    return trimmed;
+  }
+  const blob = await fetchAuthenticatedBlob(trimmed);
+  const blobUrl = URL.createObjectURL(blob);
+  activeBlobUrlSet.add(blobUrl);
+  return blobUrl;
+}
+
+/**
+ * 释放单个 ObjectURL 内存
+ */
+export function revokeAuthenticatedBlobUrl(blobUrl) {
+  if (blobUrl && blobUrl.startsWith('blob:')) {
+    try {
+      URL.revokeObjectURL(blobUrl);
+    } catch {}
+    activeBlobUrlSet.delete(blobUrl);
+  }
+}
+
+/**
+ * 释放全部已激活的 ObjectURL 内存
+ */
+export function revokeAllAuthenticatedBlobUrls() {
+  activeBlobUrlSet.forEach((url) => {
+    try {
+      URL.revokeObjectURL(url);
+    } catch {}
+  });
+  activeBlobUrlSet.clear();
+}
+
 // 供浏览器环境全局暴露无缝使用
 if (typeof window !== 'undefined') {
   window.resolveFileUrl = resolveFileUrl;
   window.resolveImageUrl = resolveImageUrl;
   window.resolvePdfUrl = resolvePdfUrl;
   window.resolveApiUrl = resolveApiUrl;
+  window.fetchAuthenticatedBlob = fetchAuthenticatedBlob;
+  window.fetchAuthenticatedBlobUrl = fetchAuthenticatedBlobUrl;
+  window.revokeAuthenticatedBlobUrl = revokeAuthenticatedBlobUrl;
+  window.revokeAllAuthenticatedBlobUrls = revokeAllAuthenticatedBlobUrls;
 }
 
 export default {
@@ -143,5 +193,9 @@ export default {
   resolvePdfUrl,
   resolveApiUrl,
   getStaticFileBaseUrl,
-  getApiBaseUrl
+  getApiBaseUrl,
+  fetchAuthenticatedBlob,
+  fetchAuthenticatedBlobUrl,
+  revokeAuthenticatedBlobUrl,
+  revokeAllAuthenticatedBlobUrls
 };

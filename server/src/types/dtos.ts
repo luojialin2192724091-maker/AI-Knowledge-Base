@@ -62,6 +62,7 @@ export interface SaveDraftDTO {
 export interface ChatStreamDTO {
   sessionId?: string;
   workspaceId?: string;
+  userId?: string;
   message: string;
   referencedFileIds?: string[];
   enableRag?: boolean;

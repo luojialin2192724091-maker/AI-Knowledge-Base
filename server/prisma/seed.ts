@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import bcrypt from 'bcryptjs';
 import { PrismaClient } from '@prisma/client';
 import { extractTextFromPdf } from '../src/utils/pdfExtractor.js';
 import { ENV } from '../src/config/env.js';
@@ -19,22 +20,28 @@ function detectFileType(filename: string): 'folder' | 'markdown' | 'pdf' | 'imag
 async function main() {
   console.log('🌱 开始执行知识库数据库 Seed 初始化...');
 
-  // 1. 查找或创建默认测试用户
+  const defaultPasswordHash = await bcrypt.hash('Admin123456', 12);
+
+  // 1. 查找或创建默认演示用户 (admin@knowledge.local)
   let user = await prisma.user.findFirst({
-    where: { email: 'admin@ai-kb.local' }
+    where: { email: 'admin@knowledge.local' }
   });
 
   if (!user) {
     user = await prisma.user.create({
       data: {
-        email: 'admin@ai-kb.local',
+        email: 'admin@knowledge.local',
         username: 'Leon Vasari',
-        passwordHash: 'hashed_admin_2026'
+        passwordHash: defaultPasswordHash
       }
     });
-    console.log(`👤 创建默认测试用户成功: ${user.username} (${user.email})`);
+    console.log(`👤 创建默认演示用户成功: ${user.username} (${user.email})`);
   } else {
-    console.log(`👤 默认测试用户已存在: ${user.username} (${user.email})`);
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { passwordHash: defaultPasswordHash }
+    });
+    console.log(`👤 默认演示用户已更新密码哈希: ${user.username} (${user.email})`);
   }
 
   // 2. 查找或创建默认知识库工作区

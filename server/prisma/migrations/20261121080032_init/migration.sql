@@ -52,24 +52,10 @@ CREATE TABLE "chat_sessions" (
 
 -- CreateIndex
 CREATE UNIQUE INDEX "users_email_key" ON "users"("email");
-
--- CreateIndex
 CREATE INDEX "workspaces_userId_idx" ON "workspaces"("userId");
-
--- CreateIndex
 CREATE INDEX "file_nodes_workspaceId_idx" ON "file_nodes"("workspaceId");
-
--- CreateIndex
 CREATE INDEX "file_nodes_parentId_idx" ON "file_nodes"("parentId");
-
--- CreateIndex
 CREATE INDEX "file_nodes_path_idx" ON "file_nodes"("path");
-
--- CreateIndex
 CREATE INDEX "file_nodes_type_idx" ON "file_nodes"("type");
-
--- CreateIndex
 CREATE INDEX "chat_sessions_userId_idx" ON "chat_sessions"("userId");
-
--- CreateIndex
 CREATE INDEX "chat_sessions_workspaceId_idx" ON "chat_sessions"("workspaceId");

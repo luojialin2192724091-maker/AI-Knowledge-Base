@@ -1,23 +1,45 @@
-import { get, del } from '../utils/request.js';
+import { get, del, silentRefreshToken } from '../utils/request.js';
 
 const BASE_URL =
   (typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_BASE_URL) || '/api';
 
 /**
- * 阶段 13: SSE 流式大模型客户端 (JavaScript ES Module 版本)
+ * 阶段 13 & 16: SSE 流式大模型客户端 (JavaScript ES Module 版本)
+ * 包含鉴权请求头自动挂载与 401 自动无感双 Token 续期重试
  */
 export async function streamChat(params, handlers = {}, signal) {
   const url = `${BASE_URL.replace(/\/+$/, '')}/chat/stream`;
 
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
+  const getHeaders = (tokenOverride) => {
+    const token = tokenOverride !== undefined
+      ? tokenOverride
+      : (typeof localStorage !== 'undefined' ? localStorage.getItem('accessToken') : null);
+    return {
       'Content-Type': 'application/json',
-      Accept: 'text/event-stream'
-    },
+      Accept: 'text/event-stream',
+      ...(token ? { Authorization: `Bearer ${token}` } : {})
+    };
+  };
+
+  let response = await fetch(url, {
+    method: 'POST',
+    headers: getHeaders(),
     body: JSON.stringify(params),
     signal
   });
+
+  // 401 自动无感续期重试机制
+  if (response.status === 401) {
+    const newToken = await silentRefreshToken();
+    if (newToken) {
+      response = await fetch(url, {
+        method: 'POST',
+        headers: getHeaders(newToken),
+        body: JSON.stringify(params),
+        signal
+      });
+    }
+  }
 
   if (!response.ok || !response.body) {
     const errText = await response.text().catch(() => '');
@@ -71,7 +93,7 @@ export async function streamChat(params, handlers = {}, signal) {
             handlers.onError?.(err);
           }
         } catch {
-          // ignore
+          // ignore parsing error
         }
       }
     }
@@ -82,34 +104,26 @@ export async function streamChat(params, handlers = {}, signal) {
     }
     handlers.onError?.(err);
     throw err;
-  } finally {
-    reader.releaseLock();
   }
 
   return accumulated;
 }
 
-export async function getChatSessions(workspaceId) {
+export async function getSessions(workspaceId) {
   return get('/chat/sessions', { workspaceId });
 }
 
 export async function getSessionDetail(sessionId) {
-  return get(`/sessions/${sessionId}`);
+  return get(`/chat/sessions/${sessionId}`);
 }
 
-export async function deleteChatSession(sessionId) {
-  return del(`/sessions/${sessionId}`);
+export async function deleteSession(sessionId) {
+  return del(`/chat/sessions/${sessionId}`);
 }
 
-export const ChatApi = {
+export default {
   streamChat,
-  getChatSessions,
+  getSessions,
   getSessionDetail,
-  deleteChatSession
+  deleteSession
 };
-
-if (typeof window !== 'undefined') {
-  window.ChatApi = ChatApi;
-}
-
-export default ChatApi;

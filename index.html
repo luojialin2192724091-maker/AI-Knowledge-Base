@@ -108,6 +108,13 @@
         </div>
 
         <div class="top-bar-actions">
+          <button class="btn-action" id="btnDocHistory" title="查看当前文档的 GitHub Git 历史版本" style="padding:4px 9px; font-size:12px; display:inline-flex; align-items:center; gap:4px; border-radius:6px;">
+            <span>🕒</span> <span style="font-size:11px;">历史版本</span>
+          </button>
+          <button class="btn-action" id="btnCloudSync" title="GitHub 私有仓库云同步 (点击配置或同步)" style="padding:4px 10px; font-size:12px; display:inline-flex; align-items:center; gap:5px; border-radius:14px;">
+            <span id="syncIcon">☁️</span>
+            <span id="syncLabel">云同步</span>
+          </button>
           <span class="save-status-indicator" id="saveIndicator">已是最新</span>
           <button class="btn-action danger icon-only" id="btnDeleteCurrentDoc" title="删除当前打开的文档" style="display:none; padding:4px 8px; font-size:12px;">
             <span>🗑️</span>
@@ -783,7 +790,56 @@
           <div id="fsaCurrentPathInfo" style="margin-top: 8px; font-size: 11px; color: #60a5fa; display: none;"></div>
         </div>
 
-        <!-- 存储驱动 2: 局域网服务模式 (Node.js 后端) -->
+        <!-- 存储驱动 2: GitHub 私有仓库云同步 (跨端备份与 Git 版本历史) -->
+        <div class="storage-mode-section" style="margin-bottom: 16px; padding: 14px; background: rgba(36, 41, 47, 0.4); border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.12);">
+          <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom: 8px;">
+            <div style="font-size: 14px; font-weight: 700; color: #fff; display: flex; align-items: center; gap: 6px;">
+              <span>🐙</span> GitHub 私有仓库云同步
+            </div>
+            <span id="githubStatusBadge" style="font-size: 11px; padding: 2px 8px; border-radius: 12px; background: rgba(255,255,255,0.1); color: var(--text-dim);">未配置</span>
+          </div>
+          <p style="font-size: 12px; color: var(--text-muted); line-height: 1.5; margin-bottom: 10px;">
+            基于 GitHub REST API v3，将本地 Markdown、PDF 与代码自动推送到您的 GitHub 私有仓库，实现电脑与手机跨端双向同步，自带 Commit 历史版本防丢失。
+          </p>
+          <div class="form-group" style="margin-bottom: 8px;">
+            <label style="font-size: 12px;">GitHub Personal Access Token (PAT)：</label>
+            <div style="display:flex; gap:6px;">
+              <input type="password" id="ghTokenInput" placeholder="ghp_xxxxxxxxxxxxxx (需具备 repo 权限)" style="flex:1;" />
+              <button class="btn-action btn-sm" id="btnToggleTokenVis" type="button" title="显示/隐藏 Token">👁️</button>
+            </div>
+          </div>
+          <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px;">
+            <div class="form-group" style="margin-bottom:0;">
+              <label style="font-size: 12px;">仓库所有者 (Owner / 用户名)：</label>
+              <input type="text" id="ghOwnerInput" placeholder="如 your-username" />
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label style="font-size: 12px;">仓库名称 (Repo)：</label>
+              <input type="text" id="ghRepoInput" placeholder="如 knowledge-base-vault" />
+            </div>
+          </div>
+          <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px;">
+            <div class="form-group" style="margin-bottom:0;">
+              <label style="font-size: 12px;">同步分支 (Branch)：</label>
+              <input type="text" id="ghBranchInput" placeholder="main" value="main" />
+            </div>
+            <div style="display:flex; align-items:center; gap:6px; margin-top:20px;">
+              <input type="checkbox" id="ghAutoSyncCheckbox" checked style="width:16px; height:16px; cursor:pointer;" />
+              <label for="ghAutoSyncCheckbox" style="font-size:12px; color:var(--text-main); cursor:pointer;">保存文件时自动同步</label>
+            </div>
+          </div>
+          <div style="display:flex; gap: 8px; flex-wrap: wrap; align-items:center;">
+            <button class="btn-action primary" id="btnTestGitHub" style="font-size: 12px; padding: 6px 14px;">
+              <span>🔌 测试连接</span>
+            </button>
+            <button class="btn-action" id="btnSyncNow" style="font-size: 12px; padding: 6px 14px; background: rgba(52, 211, 153, 0.15); border-color: rgba(52, 211, 153, 0.4); color: #34d399;">
+              <span>🔄 立即双向同步全库</span>
+            </button>
+            <span id="ghTestResult" style="font-size: 11px; margin-left: 4px;"></span>
+          </div>
+        </div>
+
+        <!-- 存储驱动 3: 局域网服务模式 (Node.js 后端) -->
         <div class="storage-mode-section" style="padding: 14px; background: rgba(255, 255, 255, 0.03); border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.08);">
           <div style="font-size: 14px; font-weight: 700; color: #fff; display: flex; align-items: center; gap: 6px; margin-bottom: 8px;">
             <span>🌐</span> Node.js 服务模式 (局域网跨端同步)
@@ -912,6 +968,27 @@
     </div>
   </div>
 
+  <!-- 10. 文档 Git 历史版本与回滚弹窗 -->
+  <div class="modal-overlay" id="versionHistoryModal">
+    <div class="modal-card" style="max-width: 680px; width: 92%;">
+      <div class="modal-header">
+        <div class="modal-title">
+          <span>🕒</span> 文档 Git 提交历史与版本回滚
+        </div>
+        <button class="modal-close" data-close="versionHistoryModal">✕</button>
+      </div>
+      <div class="modal-body" style="max-height: 60vh; overflow-y: auto;">
+        <div id="historyDocPathInfo" style="font-size: 12px; color: var(--text-dim); margin-bottom: 12px; word-break: break-all;"></div>
+        <div id="historyListContainer">
+          <div style="padding: 24px; text-align: center; color: var(--text-dim);">正在查询 GitHub 提交记录...</div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-action" data-close="versionHistoryModal">关闭</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Container -->
   <div class="toast-container" id="toastContainer"></div>
 
@@ -919,6 +996,7 @@
   <script type="module" src="/src/utils/assetUrl.js"></script>
   <script type="module" src="/src/api/knowledgeApi.js"></script>
   <script type="module" src="/src/api/chatApi.js"></script>
+  <script type="module" src="/src/services/githubSync.js"></script>
   <script type="module" src="/app.js"></script>
 </body>
 </html>

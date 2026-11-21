@@ -27,7 +27,7 @@ async function getDefaultWorkspaceId(): Promise<string> {
     const res = await get('/workspaces/default', {}, { skipToast: true });
     if (res && res.data && res.data.id) {
       cachedDefaultWorkspaceId = res.data.id;
-      return cachedDefaultWorkspaceId;
+      return res.data.id;
     }
   } catch {
     // 后端若未启动或异常时容错

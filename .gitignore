@@ -31,9 +31,23 @@ server/prisma/*.db-journal
 server/prisma/*.db-shm
 server/prisma/*.db-wal
 
-# Environment
+# Environment & Secrets (Phase 14: Environment Isolation & Secret Safety)
 .env
 .env.local
+.env.development
+.env.development.local
+.env.production
+.env.production.local
+server/.env
+server/.env.local
+server/.env.development
+server/.env.development.local
+server/.env.production
+server/.env.production.local
+*.pem
+*.key
+!.env.example
+!server/.env.example
 
 # OS Files
 .DS_Store

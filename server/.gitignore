@@ -1,0 +1,18 @@
+# Dependencies & Build
+node_modules/
+dist/
+
+# Storage & Databases
+storage/*
+!storage/.gitkeep
+prisma/*.db
+prisma/*.db-journal
+prisma/*.db-shm
+prisma/*.db-wal
+
+# Environment & Secrets (Phase 14)
+.env
+.env.*
+!.env.example
+*.pem
+*.key

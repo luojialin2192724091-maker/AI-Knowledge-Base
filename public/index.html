@@ -108,6 +108,13 @@
         </div>
 
         <div class="top-bar-actions">
+          <button class="btn-action" id="btnDocHistory" title="查看当前文档的 GitHub Git 历史版本" style="padding:4px 9px; font-size:12px; display:inline-flex; align-items:center; gap:4px; border-radius:6px;">
+            <span>🕒</span> <span style="font-size:11px;">历史版本</span>
+          </button>
+          <button class="btn-action" id="btnCloudSync" title="GitHub 私有仓库云同步 (点击配置或同步)" style="padding:4px 10px; font-size:12px; display:inline-flex; align-items:center; gap:5px; border-radius:14px;">
+            <span id="syncIcon">☁️</span>
+            <span id="syncLabel">云同步</span>
+          </button>
           <span class="save-status-indicator" id="saveIndicator">已是最新</span>
           <button class="btn-action danger icon-only" id="btnDeleteCurrentDoc" title="删除当前打开的文档" style="display:none; padding:4px 8px; font-size:12px;">
             <span>🗑️</span>
@@ -477,12 +484,78 @@
         <button class="modal-close" data-close="aiBridgeModal">✕</button>
       </div>
       <div class="modal-tabs">
-        <div class="modal-tab active" data-tab="tabPackage">📦 一键打包 Context 给 AI</div>
+        <div class="modal-tab active" data-tab="tabChat">💬 智能对话 (AI Chat)</div>
+        <div class="modal-tab" data-tab="tabPackage">📦 一键打包 Context 给 AI</div>
         <div class="modal-tab" data-tab="tabWriteback">📥 AI 回写与草稿入库</div>
       </div>
-      <div class="modal-body">
+      <div class="modal-body" style="padding: 0; display: flex; flex-direction: column; flex: 1; min-height: 0;">
+        <!-- Tab 0: 智能流式对话 (Phase 13) -->
+        <div id="tabChatContent" class="ai-chat-layout">
+          <!-- 左侧：历史会话栏 -->
+          <div class="chat-sidebar">
+            <div class="chat-sidebar-header">
+              <span class="chat-sidebar-title">历史对话</span>
+              <button class="btn-new-chat" id="btnNewChatSession" title="新建对话会话">
+                <span>➕</span> 新建
+              </button>
+            </div>
+            <div class="chat-session-list" id="chatSessionListContainer">
+              <!-- 动态加载历史会话 -->
+            </div>
+          </div>
+
+          <!-- 右侧：对话主视窗 -->
+          <div class="chat-main-window">
+            <!-- 顶部工具栏：RAG 开关与指定参考文档 -->
+            <div class="chat-toolbar">
+              <label class="chat-toggle-label" title="开启后自动从知识库全文检索最相关内容">
+                <input type="checkbox" id="toggleRagSearch" checked />
+                <span>结合知识库回答 (RAG)</span>
+              </label>
+              <div class="chat-ref-picker-wrap">
+                <span class="picker-label">📌 参考指定文档:</span>
+                <select id="chatRefDocSelect" class="chat-doc-dropdown">
+                  <option value="">(全知识库检索)</option>
+                  <!-- 动态加载可选文档 -->
+                </select>
+              </div>
+            </div>
+
+            <!-- 消息流展示区 -->
+            <div class="chat-messages-container" id="chatMessagesContainer">
+              <div class="chat-welcome-notice">
+                <div class="notice-icon">🤖</div>
+                <div class="notice-text">
+                  <strong>欢迎使用全平台 AI 知识库对话引擎</strong>
+                  <p>基于私有 Markdown、PDF 文献与代码的智能问答与多轮对话。回答中引用的资料用 <code>[[文件名]]</code> 标注，点击来源胶囊可直接定位打开对应文档。</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- 底部输入交互区 -->
+            <div class="chat-input-area">
+              <div class="chat-quick-chips" id="chatQuickChips">
+                <span class="chip-item" data-prompt="请梳理当前知识库的核心架构设计与分区规范。">💡 知识库架构速览</span>
+                <span class="chip-item" data-prompt="请总结 0.2.pdf 提取的改造要点。">📄 解析 0.2 文献</span>
+                <span class="chip-item" data-prompt="请根据当前选中文档内容，提炼核心结论与行动清单。">📝 提炼核心结论</span>
+              </div>
+              <div class="chat-input-row">
+                <textarea id="chatInputMessage" placeholder="向知识库 AI 提问（Enter 发送，Shift+Enter 换行）..." rows="2"></textarea>
+                <div class="chat-btn-group">
+                  <button class="btn-chat-action stop" id="btnStopChatStream" style="display: none;" title="停止生成">
+                    <span>⏹️</span> 停止
+                  </button>
+                  <button class="btn-chat-action send" id="btnSendChatMessage" title="发送消息">
+                    <span>🚀</span> 发送
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <!-- Tab 1: 打包 Context -->
-        <div id="tabPackageContent">
+        <div id="tabPackageContent" style="display: none; padding: 20px;">
           <div class="form-group">
             <label>当前待打包参考文档：</label>
             <input type="text" id="aiTargetDocs" readonly />
@@ -500,7 +573,7 @@
         </div>
 
         <!-- Tab 2: 回写解析与草稿入库 -->
-        <div id="tabWritebackContent" style="display: none;">
+        <div id="tabWritebackContent" style="display: none; padding: 20px;">
           <div class="form-group">
             <label>粘贴 AI 回复的完整内容：</label>
             <textarea id="aiResponseText" style="min-height: 140px;" placeholder="直接将外部 AI 助手的回答粘贴到此处..."></textarea>
@@ -515,7 +588,7 @@
           </div>
         </div>
       </div>
-      <div class="modal-footer" id="aiBridgeFooter">
+      <div class="modal-footer" id="aiBridgeFooter" style="display: none;">
         <button class="btn-action" data-close="aiBridgeModal">取消</button>
         <button class="btn-action primary" id="btnCopyAiContext">📋 一键复制完整 Context</button>
         <button class="btn-action primary" id="btnSaveAiDraft" style="display: none;">📥 存入 AI 草稿箱 (99_AI_Inbox)</button>
@@ -717,7 +790,56 @@
           <div id="fsaCurrentPathInfo" style="margin-top: 8px; font-size: 11px; color: #60a5fa; display: none;"></div>
         </div>
 
-        <!-- 存储驱动 2: 局域网服务模式 (Node.js 后端) -->
+        <!-- 存储驱动 2: GitHub 私有仓库云同步 (跨端备份与 Git 版本历史) -->
+        <div class="storage-mode-section" style="margin-bottom: 16px; padding: 14px; background: rgba(36, 41, 47, 0.4); border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.12);">
+          <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom: 8px;">
+            <div style="font-size: 14px; font-weight: 700; color: #fff; display: flex; align-items: center; gap: 6px;">
+              <span>🐙</span> GitHub 私有仓库云同步
+            </div>
+            <span id="githubStatusBadge" style="font-size: 11px; padding: 2px 8px; border-radius: 12px; background: rgba(255,255,255,0.1); color: var(--text-dim);">未配置</span>
+          </div>
+          <p style="font-size: 12px; color: var(--text-muted); line-height: 1.5; margin-bottom: 10px;">
+            基于 GitHub REST API v3，将本地 Markdown、PDF 与代码自动推送到您的 GitHub 私有仓库，实现电脑与手机跨端双向同步，自带 Commit 历史版本防丢失。
+          </p>
+          <div class="form-group" style="margin-bottom: 8px;">
+            <label style="font-size: 12px;">GitHub Personal Access Token (PAT)：</label>
+            <div style="display:flex; gap:6px;">
+              <input type="password" id="ghTokenInput" placeholder="ghp_xxxxxxxxxxxxxx (需具备 repo 权限)" style="flex:1;" />
+              <button class="btn-action btn-sm" id="btnToggleTokenVis" type="button" title="显示/隐藏 Token">👁️</button>
+            </div>
+          </div>
+          <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px;">
+            <div class="form-group" style="margin-bottom:0;">
+              <label style="font-size: 12px;">仓库所有者 (Owner / 用户名)：</label>
+              <input type="text" id="ghOwnerInput" placeholder="如 your-username" />
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label style="font-size: 12px;">仓库名称 (Repo)：</label>
+              <input type="text" id="ghRepoInput" placeholder="如 knowledge-base-vault" />
+            </div>
+          </div>
+          <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px;">
+            <div class="form-group" style="margin-bottom:0;">
+              <label style="font-size: 12px;">同步分支 (Branch)：</label>
+              <input type="text" id="ghBranchInput" placeholder="main" value="main" />
+            </div>
+            <div style="display:flex; align-items:center; gap:6px; margin-top:20px;">
+              <input type="checkbox" id="ghAutoSyncCheckbox" checked style="width:16px; height:16px; cursor:pointer;" />
+              <label for="ghAutoSyncCheckbox" style="font-size:12px; color:var(--text-main); cursor:pointer;">保存文件时自动同步</label>
+            </div>
+          </div>
+          <div style="display:flex; gap: 8px; flex-wrap: wrap; align-items:center;">
+            <button class="btn-action primary" id="btnTestGitHub" style="font-size: 12px; padding: 6px 14px;">
+              <span>🔌 测试连接</span>
+            </button>
+            <button class="btn-action" id="btnSyncNow" style="font-size: 12px; padding: 6px 14px; background: rgba(52, 211, 153, 0.15); border-color: rgba(52, 211, 153, 0.4); color: #34d399;">
+              <span>🔄 立即双向同步全库</span>
+            </button>
+            <span id="ghTestResult" style="font-size: 11px; margin-left: 4px;"></span>
+          </div>
+        </div>
+
+        <!-- 存储驱动 3: 局域网服务模式 (Node.js 后端) -->
         <div class="storage-mode-section" style="padding: 14px; background: rgba(255, 255, 255, 0.03); border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.08);">
           <div style="font-size: 14px; font-weight: 700; color: #fff; display: flex; align-items: center; gap: 6px; margin-bottom: 8px;">
             <span>🌐</span> Node.js 服务模式 (局域网跨端同步)
@@ -846,12 +968,35 @@
     </div>
   </div>
 
+  <!-- 10. 文档 Git 历史版本与回滚弹窗 -->
+  <div class="modal-overlay" id="versionHistoryModal">
+    <div class="modal-card" style="max-width: 680px; width: 92%;">
+      <div class="modal-header">
+        <div class="modal-title">
+          <span>🕒</span> 文档 Git 提交历史与版本回滚
+        </div>
+        <button class="modal-close" data-close="versionHistoryModal">✕</button>
+      </div>
+      <div class="modal-body" style="max-height: 60vh; overflow-y: auto;">
+        <div id="historyDocPathInfo" style="font-size: 12px; color: var(--text-dim); margin-bottom: 12px; word-break: break-all;"></div>
+        <div id="historyListContainer">
+          <div style="padding: 24px; text-align: center; color: var(--text-dim);">正在查询 GitHub 提交记录...</div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-action" data-close="versionHistoryModal">关闭</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Container -->
   <div class="toast-container" id="toastContainer"></div>
 
   <!-- Dynamic Asset URL Resolver & Unified Knowledge Data Access Layer -->
   <script type="module" src="/src/utils/assetUrl.js"></script>
   <script type="module" src="/src/api/knowledgeApi.js"></script>
+  <script type="module" src="/src/api/chatApi.js"></script>
+  <script type="module" src="/src/services/githubSync.js"></script>
   <script type="module" src="/app.js"></script>
 </body>
 </html>

@@ -240,8 +240,9 @@ export class FileService {
   /**
    * 2. 获取文档详情 (getDocumentDetail)
    * 自动识别 type 与 language，文本类返回 content，二进制类拼接返回 fileUrl
+   * 支持多租户与越权防线检测 (403/404)
    */
-  async getDocumentDetail(fileIdOrPath: string, workspaceId?: string): Promise<DocumentDetail> {
+  async getDocumentDetail(fileIdOrPath: string, workspaceId?: string, currentUserId?: string): Promise<DocumentDetail> {
     if (!fileIdOrPath) {
       throw new AppError('文档标识或路径不能为空', 400);
     }
@@ -252,13 +253,33 @@ export class FileService {
       wsId = ws.id;
     }
 
-    // 支持同时以 ID 或相对路径查询
+    // 1. 越权防线检查：若按 ID 查到属于其它用户的工作区文档，严格阻断并抛出 403
+    const nodeById = await prisma.fileNode.findUnique({
+      where: { id: fileIdOrPath },
+      include: { workspace: true }
+    });
+
+    if (nodeById) {
+      if (currentUserId && nodeById.workspace.userId !== currentUserId) {
+        throw new AppError('无权访问该文档 (越权拦截)', 403);
+      }
+      if (workspaceId && nodeById.workspaceId !== workspaceId) {
+        throw new AppError('无权访问该文档 (跨工作区越权拦截)', 403);
+      }
+    }
+
+    // 2. 支持同时以 ID 或相对路径查询
     const node = await prisma.fileNode.findFirst({
       where: {
         workspaceId: wsId,
         OR: [{ id: fileIdOrPath }, { path: fileIdOrPath }]
       }
     });
+
+    const isIdQuery = !fileIdOrPath.includes('/') && !fileIdOrPath.includes('.');
+    if (!node && isIdQuery) {
+      throw new AppError(`目标文档不存在 [${fileIdOrPath}]`, 404);
+    }
 
     const relPath = node ? node.path : fileIdOrPath;
     const fileName = relPath.split('/').pop() || relPath;
@@ -311,6 +332,9 @@ export class FileService {
         } else if (fs.existsSync(fallbackKb)) {
           content = fs.readFileSync(fallbackKb, 'utf-8');
         } else {
+          if (!node) {
+            throw new AppError(`目标文档不存在 [${relPath}]`, 404);
+          }
           content = `# ${fileName}\n\n*暂无该文档内容，可通过双栏编辑器进行撰写。*\n`;
         }
       }

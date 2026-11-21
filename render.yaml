@@ -1,0 +1,72 @@
+# =========================================================================
+# AI Universal Knowledge Base - Render Blueprint Deployment Configuration
+# 阶段 17: 云端部署蓝图 (Infrastructure as Code)
+# 支持在 Render (https://render.com) 一键部署 Web 全栈容器与云端 PostgreSQL
+# =========================================================================
+
+version: "1"
+
+services:
+  # -----------------------------------------------------------------------
+  # 1. Web Service (Docker 运行时全栈一体化容器)
+  # -----------------------------------------------------------------------
+  - type: web
+    name: ai-knowledge-base
+    runtime: docker
+    dockerfilePath: Dockerfile
+    dockerContext: .
+    plan: free # 可选: free (免费试用) 或 starter ($7/mo 生产高可用)
+    region: oregon # 可选: oregon (美西), frankfurt (欧洲), singapore (亚太)
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+
+      - key: PORT
+        value: "3000"
+
+      # 关联下方的云端 PostgreSQL 数据库连接串
+      - key: DATABASE_URL
+        fromDatabase:
+          name: ai-knowledge-db
+          property: connectionString
+
+      # 生产级安全密钥 (由 Render 平台自动随机高熵生成)
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+
+      - key: JWT_EXPIRES_IN
+        value: 7d
+
+      # 大模型服务配置 (用户需在 Render 控制台填入个人 LLM_API_KEY)
+      - key: LLM_BASE_URL
+        value: https://api.deepseek.com
+
+      - key: LLM_API_KEY
+        sync: false # 保护敏感 Key，不随代码仓库同步，在 Render 后台输入
+
+      - key: LLM_MODEL_NAME
+        value: deepseek-chat
+
+      - key: CORS_ORIGINS
+        value: "*"
+
+      - key: STORAGE_DIR
+        value: /app/server/storage
+
+      - key: KB_DIR
+        value: /app/server/knowledge_base
+
+# -------------------------------------------------------------------------
+# 2. Managed Database (Render 云端托管 PostgreSQL 数据库)
+# -------------------------------------------------------------------------
+databases:
+  - name: ai-knowledge-db
+    databaseName: aikb
+    user: aikb_user
+    plan: free # 可选: free 或 starter
+    region: oregon

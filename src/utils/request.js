@@ -1,9 +1,80 @@
 /**
- * 阶段 12: 前端统一 HTTP 请求客户端 (JavaScript ES Module 版本)
+ * 阶段 12 & 16: 前端统一 HTTP 请求客户端 (JavaScript ES Module 版本)
+ * 封装原生 fetch，统一处理 baseURL、请求头、401 无感双 Token 自动刷新与重试
  */
 
 const BASE_URL =
   (typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_BASE_URL) || '/api';
+
+export function isTauriEnvironment() {
+  return (
+    typeof window !== 'undefined' &&
+    (!!window.__TAURI_INTERNALS__ ||
+      !!window.__TAURI__ ||
+      !!window.__TAURI_METADATA__ ||
+      (window.StorageDriver && window.StorageDriver.mode === 'tauri'))
+  );
+}
+
+let refreshTokenPromise = null;
+
+/**
+ * 阶段 16: 双 Token 无感静默刷新
+ * 避免并发重复刷新，换取新 accessToken 后持久化至 localStorage
+ */
+export async function silentRefreshToken() {
+  if (refreshTokenPromise) {
+    return refreshTokenPromise;
+  }
+
+  const refreshToken = typeof localStorage !== 'undefined' ? localStorage.getItem('refreshToken') : null;
+  if (!refreshToken) {
+    return null;
+  }
+
+  refreshTokenPromise = (async () => {
+    try {
+      const refreshUrl = `${BASE_URL.replace(/\/+$/, '')}/auth/refresh`;
+      const res = await fetch(refreshUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json'
+        },
+        body: JSON.stringify({ refreshToken })
+      });
+
+      if (!res.ok) {
+        throw new Error(`刷新令牌失败 (HTTP ${res.status})`);
+      }
+
+      const json = await res.json();
+      if (json.code === 200 && json.data?.accessToken) {
+        const newAccessToken = json.data.accessToken;
+        const newRefreshToken = json.data.refreshToken || refreshToken;
+        if (typeof localStorage !== 'undefined') {
+          localStorage.setItem('accessToken', newAccessToken);
+          localStorage.setItem('refreshToken', newRefreshToken);
+          localStorage.setItem('token', newAccessToken);
+        }
+        return newAccessToken;
+      } else {
+        throw new Error(json.message || '刷新令牌失败');
+      }
+    } catch {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.removeItem('accessToken');
+        localStorage.removeItem('refreshToken');
+        localStorage.removeItem('token');
+      }
+      return null;
+    } finally {
+      refreshTokenPromise = null;
+    }
+  })();
+
+  return refreshTokenPromise;
+}
 
 export function showToast(message, type = 'info') {
   if (typeof document === 'undefined') return;
@@ -101,11 +172,14 @@ function buildUrl(endpoint, params) {
 }
 
 export async function request(endpoint, options = {}) {
-  const { params, skipToast = false, headers, ...restOptions } = options;
+  const { params, skipToast = false, headers, _isRetry = false, ...restOptions } = options;
+  const isTauri = isTauriEnvironment();
+  const token = typeof localStorage !== 'undefined' ? localStorage.getItem('accessToken') : null;
   const url = buildUrl(endpoint, params);
 
   const finalHeaders = {
     Accept: 'application/json',
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...headers
   };
 
@@ -119,16 +193,66 @@ export async function request(endpoint, options = {}) {
       headers: finalHeaders
     });
 
+    // 401 自动无感续期重试拦截
+    if (res.status === 401 && !_isRetry && !endpoint.includes('/auth/refresh') && !endpoint.includes('/auth/login')) {
+      const newToken = await silentRefreshToken();
+      if (newToken) {
+        return request(endpoint, {
+          ...options,
+          _isRetry: true,
+          headers: {
+            ...headers,
+            Authorization: `Bearer ${newToken}`
+          }
+        });
+      }
+    }
+
+    // Check if the response returned HTML
+    const contentType = (res.headers.get('content-type') || '').toLowerCase();
+    if (contentType.includes('text/html')) {
+      const text = await res.text();
+      if (text.trim().startsWith('<!DOCTYPE') || text.trim().startsWith('<html')) {
+        const err = new Error(`本地单机原生模式：未连接远端服务器 (${endpoint})`);
+        err.code = 404;
+        err.isHtmlFallback = true;
+        if (!skipToast && !isTauri) {
+          showToast(err.message, 'warning');
+        }
+        throw err;
+      }
+    }
+
     let json;
     try {
       json = await res.json();
     } catch {
+      if (isTauri) {
+        const err = new Error(`本地单机模式：跳过未就绪接口 (${endpoint})`);
+        err.code = 404;
+        err.isHtmlFallback = true;
+        throw err;
+      }
       throw new Error(`无法解析服务端响应 (HTTP 状态码: ${res.status})`);
     }
 
     if (json.code !== 200) {
+      if (json.code === 401 && !_isRetry && !endpoint.includes('/auth/refresh') && !endpoint.includes('/auth/login')) {
+        const newToken = await silentRefreshToken();
+        if (newToken) {
+          return request(endpoint, {
+            ...options,
+            _isRetry: true,
+            headers: {
+              ...headers,
+              Authorization: `Bearer ${newToken}`
+            }
+          });
+        }
+      }
+
       const errMsg = json.message || `请求未成功 (状态码: ${json.code})`;
-      if (!skipToast) {
+      if (!skipToast && !isTauri) {
         showToast(errMsg, 'error');
       }
       const err = new Error(errMsg);
@@ -139,11 +263,11 @@ export async function request(endpoint, options = {}) {
 
     return json;
   } catch (err) {
-    if (err.name === 'AbortError') {
+    if (err.name === 'AbortError' || err.isHtmlFallback) {
       throw err;
     }
     const message = err.message || '网络连接失败，请检查知识库后端是否正常运行';
-    if (!skipToast && !err.code) {
+    if (!skipToast && !err.code && !isTauri) {
       showToast(message, 'error');
     }
     throw err;
@@ -186,5 +310,7 @@ export default {
   put,
   del,
   upload,
-  showToast
+  showToast,
+  silentRefreshToken,
+  isTauriEnvironment
 };

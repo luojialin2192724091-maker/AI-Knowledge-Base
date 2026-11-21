@@ -154,7 +154,8 @@ export class AiService {
       wsId = ws.id;
     }
 
-    const user = await workspaceService.getDefaultUser();
+    const defaultUser = await workspaceService.getDefaultUser();
+    const sessionUserId = dto.userId || defaultUser.id;
 
     // 1. 获取或创建 ChatSession
     let session = dto.sessionId
@@ -165,7 +166,7 @@ export class AiService {
       const title = dto.message.slice(0, 20).trim() || '新知识库对话';
       session = await prisma.chatSession.create({
         data: {
-          userId: user.id,
+          userId: sessionUserId,
           workspaceId: wsId,
           title,
           messages: JSON.stringify([])

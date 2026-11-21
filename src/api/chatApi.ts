@@ -1,5 +1,5 @@
 import { SourceReference, ChatSessionDetail, ApiResponse } from '../types/knowledge.js';
-import { get, del } from '../utils/request.js';
+import { get, del, silentRefreshToken } from '../utils/request.js';
 
 export interface ChatStreamParams {
   sessionId?: string;
@@ -29,15 +29,36 @@ export async function streamChat(
 ): Promise<string> {
   const url = `${BASE_URL.replace(/\/+$/, '')}/chat/stream`;
 
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
+  const getHeaders = (tokenOverride?: string | null): Record<string, string> => {
+    const token = tokenOverride !== undefined
+      ? tokenOverride
+      : (typeof localStorage !== 'undefined' ? localStorage.getItem('accessToken') : null);
+    return {
       'Content-Type': 'application/json',
-      Accept: 'text/event-stream'
-    },
+      Accept: 'text/event-stream',
+      ...(token ? { Authorization: `Bearer ${token}` } : {})
+    };
+  };
+
+  let response = await fetch(url, {
+    method: 'POST',
+    headers: getHeaders(),
     body: JSON.stringify(params),
     signal
   });
+
+  // 401 自动无感续期重试机制
+  if (response.status === 401) {
+    const newToken = await silentRefreshToken();
+    if (newToken) {
+      response = await fetch(url, {
+        method: 'POST',
+        headers: getHeaders(newToken),
+        body: JSON.stringify(params),
+        signal
+      });
+    }
+  }
 
   if (!response.ok || !response.body) {
     const errText = await response.text().catch(() => '');

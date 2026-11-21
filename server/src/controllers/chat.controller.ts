@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
+import prisma from '../config/db.js';
 import aiService from '../services/aiService.js';
 import workspaceService from '../services/workspaceService.js';
 import { successResponse } from '../types/knowledge.js';
@@ -36,6 +37,11 @@ export class ChatController {
 
     try {
       let wsId = workspaceId;
+      const currentUserId = req.user?.userId;
+      if (!wsId && currentUserId) {
+        const userWs = await prisma.workspace.findFirst({ where: { userId: currentUserId } });
+        if (userWs) wsId = userWs.id;
+      }
       if (!wsId) {
         const defaultWs = await workspaceService.getDefaultWorkspace();
         wsId = defaultWs.id;
@@ -45,6 +51,7 @@ export class ChatController {
         {
           sessionId,
           workspaceId: wsId,
+          userId: currentUserId,
           message: message.trim(),
           referencedFileIds,
           enableRag: enableRag !== false

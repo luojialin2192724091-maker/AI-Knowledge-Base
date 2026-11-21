@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
+import prisma from '../config/db.js';
 import fileService from '../services/fileService.js';
 import { successResponse } from '../types/knowledge.js';
 import { AppError } from '../middlewares/errorHandler.js';
@@ -9,7 +10,11 @@ export class FilesController {
    */
   async getDirectoryTree(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const workspaceId = req.query.workspaceId as string | undefined;
+      let workspaceId = req.query.workspaceId as string | undefined;
+      if (!workspaceId && req.user?.userId) {
+        const userWs = await prisma.workspace.findFirst({ where: { userId: req.user.userId } });
+        if (userWs) workspaceId = userWs.id;
+      }
       const query = (req.query.query as string) || (req.query.q as string) || '';
       const tree = query
         ? await fileService.getFileTree(workspaceId, query)
@@ -32,13 +37,19 @@ export class FilesController {
         (req.query.path as string) ||
         (req.query.relPath as string) ||
         '';
-      const workspaceId = req.query.workspaceId as string | undefined;
+      let workspaceId = req.query.workspaceId as string | undefined;
+      const currentUserId = req.user?.userId;
+
+      if (!workspaceId && currentUserId) {
+        const userWs = await prisma.workspace.findFirst({ where: { userId: currentUserId } });
+        if (userWs) workspaceId = userWs.id;
+      }
 
       if (!fileIdOrPath) {
         throw new AppError('请提供文档标识 fileId 或相对路径 path', 400);
       }
 
-      const doc = await fileService.getDocumentDetail(fileIdOrPath, workspaceId);
+      const doc = await fileService.getDocumentDetail(fileIdOrPath, workspaceId, currentUserId);
       res.json(successResponse(doc, '获取文档详情成功'));
     } catch (err) {
       next(err);
@@ -50,7 +61,11 @@ export class FilesController {
    */
   async createNode(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const { workspaceId, parentId, name, type, content, tags, description, folder } = req.body;
+      let { workspaceId, parentId, name, type, content, tags, description, folder } = req.body;
+      if (!workspaceId && req.user?.userId) {
+        const userWs = await prisma.workspace.findFirst({ where: { userId: req.user.userId } });
+        if (userWs) workspaceId = userWs.id;
+      }
       const created = await fileService.createNode({
         workspaceId,
         parentId,
@@ -77,7 +92,12 @@ export class FilesController {
         (req.query.fileId as string) ||
         req.body?.fileId ||
         req.body?.path;
-      const { content, tags, workspaceId } = req.body;
+      let { content, tags, workspaceId } = req.body;
+
+      if (!workspaceId && req.user?.userId) {
+        const userWs = await prisma.workspace.findFirst({ where: { userId: req.user.userId } });
+        if (userWs) workspaceId = userWs.id;
+      }
 
       if (!fileIdOrPath) {
         throw new AppError('请指定要更新的目标文档 fileId 或 path', 400);
@@ -99,8 +119,13 @@ export class FilesController {
    */
   async uploadFiles(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const workspaceId = (req.body?.workspaceId as string) || (req.query?.workspaceId as string);
+      let workspaceId = (req.body?.workspaceId as string) || (req.query?.workspaceId as string);
       const parentId = (req.body?.parentId as string) || (req.query?.parentId as string) || null;
+
+      if (!workspaceId && req.user?.userId) {
+        const userWs = await prisma.workspace.findFirst({ where: { userId: req.user.userId } });
+        if (userWs) workspaceId = userWs.id;
+      }
 
       // 支持单一文件与多文件数组
       let filesList: Express.Multer.File[] = [];
@@ -132,7 +157,12 @@ export class FilesController {
         (req.query.path as string) ||
         req.body?.fileId ||
         req.body?.path;
-      const workspaceId = req.query.workspaceId as string | undefined;
+      let workspaceId = req.query.workspaceId as string | undefined;
+
+      if (!workspaceId && req.user?.userId) {
+        const userWs = await prisma.workspace.findFirst({ where: { userId: req.user.userId } });
+        if (userWs) workspaceId = userWs.id;
+      }
 
       if (!fileIdOrPath) {
         throw new AppError('请提供要删除的目标文档 fileId 或 path', 400);
@@ -151,7 +181,22 @@ export class FilesController {
   async searchFiles(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const keyword = (req.query.keyword as string) || (req.query.q as string) || '';
-      const workspaceId = (req.query.workspaceId as string) || '';
+      let workspaceId = (req.query.workspaceId as string) || '';
+      const currentUserId = req.user?.userId;
+
+      if (!workspaceId && currentUserId) {
+        const userWs = await prisma.workspace.findFirst({ where: { userId: currentUserId } });
+        if (userWs) workspaceId = userWs.id;
+      }
+
+      if (workspaceId && currentUserId) {
+        const userWs = await prisma.workspace.findFirst({ where: { id: workspaceId, userId: currentUserId } });
+        if (!userWs) {
+          // 越权检索其它用户的工作区 -> 隔离防御返回 0 条匹配
+          res.json(successResponse([], '检索完成，共找到 0 条匹配结果'));
+          return;
+        }
+      }
 
       if (!keyword || !keyword.trim()) {
         res.json(successResponse([], '请输入搜索关键词'));

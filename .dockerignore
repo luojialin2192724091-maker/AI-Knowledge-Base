@@ -1,0 +1,51 @@
+# =========================================================================
+# AI Universal Knowledge Base - Docker Ignore Configuration
+# 阶段 17: 生产构建镜像瘦身与敏感数据防泄漏配置
+# =========================================================================
+
+# 1. 依赖目录 (在多阶段镜像中独立执行 npm ci 安装)
+node_modules
+**/node_modules
+server/node_modules
+
+# 2. 版本控制与 Agent 配置
+.git
+.github
+.agent
+
+# 3. 环境变量文件 (生产环境一律通过 Render 平台注入，杜绝打入镜像)
+.env*
+!.env.example
+
+# 4. 本地 SQLite 数据库文件与日志
+*.db
+*.db-journal
+server/prisma/dev.db
+server/prisma/dev.db-journal
+
+# 5. 动态业务存储 (容器启动后由挂载卷或运行时动态创建)
+server/storage/*
+!server/storage/.gitkeep
+storage/*
+
+# 6. 桌面端 (Tauri) 与移动端 (Android) 专属代码与二进制包
+src-tauri
+android
+*.apk
+*.exe
+*.dll
+*.lnk
+*.bat
+WebView2Loader.dll
+
+# 7. 构建产物与缓存
+dist
+server/dist
+.app_profile
+*.log
+npm-debug.log*
+
+# 8. 本地测试与报告
+stress-test-report.json
+server/test
+server/scripts/e2eIntegrationTest.ts

@@ -130,6 +130,69 @@ export function resolveApiUrl(endpoint: string): string {
   return `${base}/${cleanEndpoint}`;
 }
 
+const activeBlobUrlSet = new Set<string>();
+
+/**
+ * 阶段 16: 带鉴权头的私有资源二进制 Blob 请求
+ */
+export async function fetchAuthenticatedBlob(urlOrPath: string): Promise<Blob> {
+  const targetUrl = resolveFileUrl(urlOrPath);
+  const token = typeof localStorage !== 'undefined' ? localStorage.getItem('accessToken') : null;
+  const headers: Record<string, string> = {};
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+
+  const res = await fetch(targetUrl, {
+    method: 'GET',
+    headers
+  });
+
+  if (!res.ok) {
+    throw new Error(`加载私有资源失败 (HTTP ${res.status})`);
+  }
+
+  return res.blob();
+}
+
+/**
+ * 将私有资源转为安全的本地 ObjectURL 供 <img> 或 PDF iframe 渲染
+ */
+export async function fetchAuthenticatedBlobUrl(urlOrPath: string): Promise<string> {
+  const trimmed = (urlOrPath || '').trim();
+  if (trimmed.startsWith('blob:') || trimmed.startsWith('data:')) {
+    return trimmed;
+  }
+  const blob = await fetchAuthenticatedBlob(trimmed);
+  const blobUrl = URL.createObjectURL(blob);
+  activeBlobUrlSet.add(blobUrl);
+  return blobUrl;
+}
+
+/**
+ * 释放单个 ObjectURL 内存
+ */
+export function revokeAuthenticatedBlobUrl(blobUrl: string): void {
+  if (blobUrl && blobUrl.startsWith('blob:')) {
+    try {
+      URL.revokeObjectURL(blobUrl);
+    } catch {}
+    activeBlobUrlSet.delete(blobUrl);
+  }
+}
+
+/**
+ * 释放全部已激活的 ObjectURL 内存
+ */
+export function revokeAllAuthenticatedBlobUrls(): void {
+  activeBlobUrlSet.forEach((url) => {
+    try {
+      URL.revokeObjectURL(url);
+    } catch {}
+  });
+  activeBlobUrlSet.clear();
+}
+
 // 供浏览器环境全局暴露无缝使用
 if (typeof window !== 'undefined') {
   const win = window as any;
@@ -137,6 +200,10 @@ if (typeof window !== 'undefined') {
   win.resolveImageUrl = resolveImageUrl;
   win.resolvePdfUrl = resolvePdfUrl;
   win.resolveApiUrl = resolveApiUrl;
+  win.fetchAuthenticatedBlob = fetchAuthenticatedBlob;
+  win.fetchAuthenticatedBlobUrl = fetchAuthenticatedBlobUrl;
+  win.revokeAuthenticatedBlobUrl = revokeAuthenticatedBlobUrl;
+  win.revokeAllAuthenticatedBlobUrls = revokeAllAuthenticatedBlobUrls;
 }
 
 export default {
@@ -145,5 +212,9 @@ export default {
   resolvePdfUrl,
   resolveApiUrl,
   getStaticFileBaseUrl,
-  getApiBaseUrl
+  getApiBaseUrl,
+  fetchAuthenticatedBlob,
+  fetchAuthenticatedBlobUrl,
+  revokeAuthenticatedBlobUrl,
+  revokeAllAuthenticatedBlobUrls
 };
