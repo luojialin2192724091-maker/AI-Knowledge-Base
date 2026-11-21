@@ -1,4 +1,4 @@
 @echo off
 cd /d "%~dp0"
-start "" wscript.exe "%~dp0launcher.vbs"
+start "" "%~dp0AI_Knowledge_Base.exe"
 exit
