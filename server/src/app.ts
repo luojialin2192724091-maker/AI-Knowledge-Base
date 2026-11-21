@@ -1,5 +1,7 @@
 import express from 'express';
 import cors from 'cors';
+import path from 'node:path';
+import fs from 'node:fs';
 import apiRouter from './routes/index.js';
 import { errorHandler } from './middlewares/errorHandler.js';
 import { ENV } from './config/env.js';
@@ -50,7 +52,37 @@ app.get('/api/health', (req, res) => {
 // 5. 挂载业务路由总入口
 app.use('/api', apiRouter);
 
-// 6. 全局统一错误处理中间件
+// 6. 前端静态单页应用托管（生产环境优先托管 dist，开发环境兜底 public）
+const distDir = path.resolve(process.cwd(), 'dist');
+const publicDir = path.resolve(process.cwd(), 'public');
+
+if (fs.existsSync(distDir)) {
+  app.use(express.static(distDir));
+  app.use((req, res, next) => {
+    if (req.method !== 'GET' || req.path.startsWith('/api') || req.path.startsWith('/uploads') || req.path.startsWith('/storage')) {
+      return next();
+    }
+    const indexPath = path.join(distDir, 'index.html');
+    if (fs.existsSync(indexPath)) {
+      return res.sendFile(indexPath);
+    }
+    next();
+  });
+} else if (fs.existsSync(publicDir)) {
+  app.use(express.static(publicDir));
+  app.use((req, res, next) => {
+    if (req.method !== 'GET' || req.path.startsWith('/api') || req.path.startsWith('/uploads') || req.path.startsWith('/storage')) {
+      return next();
+    }
+    const indexPath = path.join(publicDir, 'index.html');
+    if (fs.existsSync(indexPath)) {
+      return res.sendFile(indexPath);
+    }
+    next();
+  });
+}
+
+// 7. 全局统一错误处理中间件
 app.use(errorHandler);
 
 export default app;

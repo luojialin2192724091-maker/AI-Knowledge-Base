@@ -1,5 +1,5 @@
 /**
- * 阶段 11: 后端业务数据传输对象 (DTOs)
+ * 阶段 11 - 13: 后端业务数据传输对象 (DTOs)
  */
 
 export interface CreateNodeDTO {
@@ -10,7 +10,7 @@ export interface CreateNodeDTO {
   content?: string;
   tags?: string[];
   description?: string;
-  folder?: string; // 兼容前端传参
+  folder?: string;
 }
 
 export interface UpdateFileContentDTO {
@@ -57,4 +57,12 @@ export interface SaveDraftDTO {
   title: string;
   content: string;
   model?: string;
+}
+
+export interface ChatStreamDTO {
+  sessionId?: string;
+  workspaceId?: string;
+  message: string;
+  referencedFileIds?: string[];
+  enableRag?: boolean;
 }

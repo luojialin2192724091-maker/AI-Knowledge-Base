@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import workspacesController from '../controllers/workspaces.controller.js';
+import chatController from '../controllers/chat.controller.js';
 import pathSecurityMiddleware from '../middlewares/pathSecurity.js';
 import { validateRequest, searchSchema } from '../middlewares/validate.js';
 
@@ -19,5 +20,6 @@ router.get('/:workspaceId/tree', (req, res, next) => workspacesController.getTre
 router.get('/:workspaceId/search', validateRequest({ query: searchSchema }), (req, res, next) =>
   workspacesController.search(req, res, next)
 );
+router.get('/:workspaceId/sessions', (req, res, next) => chatController.getSessions(req, res, next));
 
 export default router;

@@ -477,12 +477,78 @@
         <button class="modal-close" data-close="aiBridgeModal">✕</button>
       </div>
       <div class="modal-tabs">
-        <div class="modal-tab active" data-tab="tabPackage">📦 一键打包 Context 给 AI</div>
+        <div class="modal-tab active" data-tab="tabChat">💬 智能对话 (AI Chat)</div>
+        <div class="modal-tab" data-tab="tabPackage">📦 一键打包 Context 给 AI</div>
         <div class="modal-tab" data-tab="tabWriteback">📥 AI 回写与草稿入库</div>
       </div>
-      <div class="modal-body">
+      <div class="modal-body" style="padding: 0; display: flex; flex-direction: column; flex: 1; min-height: 0;">
+        <!-- Tab 0: 智能流式对话 (Phase 13) -->
+        <div id="tabChatContent" class="ai-chat-layout">
+          <!-- 左侧：历史会话栏 -->
+          <div class="chat-sidebar">
+            <div class="chat-sidebar-header">
+              <span class="chat-sidebar-title">历史对话</span>
+              <button class="btn-new-chat" id="btnNewChatSession" title="新建对话会话">
+                <span>➕</span> 新建
+              </button>
+            </div>
+            <div class="chat-session-list" id="chatSessionListContainer">
+              <!-- 动态加载历史会话 -->
+            </div>
+          </div>
+
+          <!-- 右侧：对话主视窗 -->
+          <div class="chat-main-window">
+            <!-- 顶部工具栏：RAG 开关与指定参考文档 -->
+            <div class="chat-toolbar">
+              <label class="chat-toggle-label" title="开启后自动从知识库全文检索最相关内容">
+                <input type="checkbox" id="toggleRagSearch" checked />
+                <span>结合知识库回答 (RAG)</span>
+              </label>
+              <div class="chat-ref-picker-wrap">
+                <span class="picker-label">📌 参考指定文档:</span>
+                <select id="chatRefDocSelect" class="chat-doc-dropdown">
+                  <option value="">(全知识库检索)</option>
+                  <!-- 动态加载可选文档 -->
+                </select>
+              </div>
+            </div>
+
+            <!-- 消息流展示区 -->
+            <div class="chat-messages-container" id="chatMessagesContainer">
+              <div class="chat-welcome-notice">
+                <div class="notice-icon">🤖</div>
+                <div class="notice-text">
+                  <strong>欢迎使用全平台 AI 知识库对话引擎</strong>
+                  <p>基于私有 Markdown、PDF 文献与代码的智能问答与多轮对话。回答中引用的资料用 <code>[[文件名]]</code> 标注，点击来源胶囊可直接定位打开对应文档。</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- 底部输入交互区 -->
+            <div class="chat-input-area">
+              <div class="chat-quick-chips" id="chatQuickChips">
+                <span class="chip-item" data-prompt="请梳理当前知识库的核心架构设计与分区规范。">💡 知识库架构速览</span>
+                <span class="chip-item" data-prompt="请总结 0.2.pdf 提取的改造要点。">📄 解析 0.2 文献</span>
+                <span class="chip-item" data-prompt="请根据当前选中文档内容，提炼核心结论与行动清单。">📝 提炼核心结论</span>
+              </div>
+              <div class="chat-input-row">
+                <textarea id="chatInputMessage" placeholder="向知识库 AI 提问（Enter 发送，Shift+Enter 换行）..." rows="2"></textarea>
+                <div class="chat-btn-group">
+                  <button class="btn-chat-action stop" id="btnStopChatStream" style="display: none;" title="停止生成">
+                    <span>⏹️</span> 停止
+                  </button>
+                  <button class="btn-chat-action send" id="btnSendChatMessage" title="发送消息">
+                    <span>🚀</span> 发送
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <!-- Tab 1: 打包 Context -->
-        <div id="tabPackageContent">
+        <div id="tabPackageContent" style="display: none; padding: 20px;">
           <div class="form-group">
             <label>当前待打包参考文档：</label>
             <input type="text" id="aiTargetDocs" readonly />
@@ -500,7 +566,7 @@
         </div>
 
         <!-- Tab 2: 回写解析与草稿入库 -->
-        <div id="tabWritebackContent" style="display: none;">
+        <div id="tabWritebackContent" style="display: none; padding: 20px;">
           <div class="form-group">
             <label>粘贴 AI 回复的完整内容：</label>
             <textarea id="aiResponseText" style="min-height: 140px;" placeholder="直接将外部 AI 助手的回答粘贴到此处..."></textarea>
@@ -515,7 +581,7 @@
           </div>
         </div>
       </div>
-      <div class="modal-footer" id="aiBridgeFooter">
+      <div class="modal-footer" id="aiBridgeFooter" style="display: none;">
         <button class="btn-action" data-close="aiBridgeModal">取消</button>
         <button class="btn-action primary" id="btnCopyAiContext">📋 一键复制完整 Context</button>
         <button class="btn-action primary" id="btnSaveAiDraft" style="display: none;">📥 存入 AI 草稿箱 (99_AI_Inbox)</button>
@@ -852,6 +918,7 @@
   <!-- Dynamic Asset URL Resolver & Unified Knowledge Data Access Layer -->
   <script type="module" src="/src/utils/assetUrl.js"></script>
   <script type="module" src="/src/api/knowledgeApi.js"></script>
+  <script type="module" src="/src/api/chatApi.js"></script>
   <script type="module" src="/app.js"></script>
 </body>
 </html>

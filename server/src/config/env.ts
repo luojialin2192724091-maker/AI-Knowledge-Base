@@ -27,7 +27,10 @@ export const ENV = {
     : defaultStorageDir,
   KB_DIR: process.env.KB_DIR
     ? path.resolve(process.env.KB_DIR)
-    : defaultKbDir
+    : defaultKbDir,
+  LLM_BASE_URL: process.env.LLM_BASE_URL || 'https://api.deepseek.com',
+  LLM_API_KEY: process.env.LLM_API_KEY || '',
+  LLM_MODEL_NAME: process.env.LLM_MODEL_NAME || 'deepseek-chat'
 };
 
 export default ENV;

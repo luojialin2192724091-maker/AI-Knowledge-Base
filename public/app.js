@@ -1411,18 +1411,368 @@ function openAiBridgeModal() {
   const targetDocsInput = document.getElementById('aiTargetDocs');
   if (targetDocsInput) targetDocsInput.value = currentPath;
   openModal('aiBridgeModal');
+  if (typeof window.refreshChatModalState === 'function') {
+    window.refreshChatModalState();
+  }
 }
 
 function setupAiBridge() {
+  const tabChat = document.querySelector('[data-tab="tabChat"]');
   const tabPackage = document.querySelector('[data-tab="tabPackage"]');
   const tabWriteback = document.querySelector('[data-tab="tabWriteback"]');
+  const tabChatContent = document.getElementById('tabChatContent');
   const tabPackageContent = document.getElementById('tabPackageContent');
   const tabWritebackContent = document.getElementById('tabWritebackContent');
+  const aiBridgeFooter = document.getElementById('aiBridgeFooter');
   const btnCopyAiContext = document.getElementById('btnCopyAiContext');
   const btnSaveAiDraft = document.getElementById('btnSaveAiDraft');
   const btnOverwriteCurrent = document.getElementById('btnOverwriteCurrent');
 
-  // Dynamically load AI prompt presets from KnowledgeApi
+  // Chat Elements
+  const chatMessagesContainer = document.getElementById('chatMessagesContainer');
+  const chatInputMessage = document.getElementById('chatInputMessage');
+  const btnSendChatMessage = document.getElementById('btnSendChatMessage');
+  const btnStopChatStream = document.getElementById('btnStopChatStream');
+  const btnNewChatSession = document.getElementById('btnNewChatSession');
+  const chatSessionListContainer = document.getElementById('chatSessionListContainer');
+  const toggleRagSearch = document.getElementById('toggleRagSearch');
+  const chatRefDocSelect = document.getElementById('chatRefDocSelect');
+  const chatQuickChips = document.getElementById('chatQuickChips');
+
+  let activeChatSessionId = null;
+  let chatAbortController = null;
+  let isChatGenerating = false;
+
+  // 1. 选项卡切换
+  function switchTab(target) {
+    [tabChat, tabPackage, tabWriteback].forEach(t => t?.classList.remove('active'));
+    if (tabChatContent) tabChatContent.style.display = 'none';
+    if (tabPackageContent) tabPackageContent.style.display = 'none';
+    if (tabWritebackContent) tabWritebackContent.style.display = 'none';
+
+    if (target === 'tabChat') {
+      tabChat?.classList.add('active');
+      if (tabChatContent) tabChatContent.style.display = 'flex';
+      if (aiBridgeFooter) aiBridgeFooter.style.display = 'none';
+      setTimeout(() => chatInputMessage?.focus(), 100);
+    } else if (target === 'tabPackage') {
+      tabPackage?.classList.add('active');
+      if (tabPackageContent) tabPackageContent.style.display = 'block';
+      if (aiBridgeFooter) aiBridgeFooter.style.display = 'flex';
+      if (btnCopyAiContext) btnCopyAiContext.style.display = 'inline-block';
+      if (btnSaveAiDraft) btnSaveAiDraft.style.display = 'none';
+      if (btnOverwriteCurrent) btnOverwriteCurrent.style.display = 'none';
+    } else if (target === 'tabWriteback') {
+      tabWriteback?.classList.add('active');
+      if (tabWritebackContent) tabWritebackContent.style.display = 'block';
+      if (aiBridgeFooter) aiBridgeFooter.style.display = 'flex';
+      if (btnCopyAiContext) btnCopyAiContext.style.display = 'none';
+      if (btnSaveAiDraft) btnSaveAiDraft.style.display = 'inline-block';
+      if (btnOverwriteCurrent) btnOverwriteCurrent.style.display = 'inline-block';
+    }
+  }
+
+  if (tabChat) tabChat.onclick = () => switchTab('tabChat');
+  if (tabPackage) tabPackage.onclick = () => switchTab('tabPackage');
+  if (tabWriteback) tabWriteback.onclick = () => switchTab('tabWriteback');
+
+  // 2. 动态填充文档参考下拉框
+  async function populateDocSelect() {
+    if (!chatRefDocSelect) return;
+    try {
+      const res = await KnowledgeApi.getFileTree();
+      const files = [];
+      const collect = (nodes) => {
+        for (const n of nodes) {
+          if (n.type !== 'folder') files.push(n);
+          if (n.children) collect(n.children);
+        }
+      };
+      if (res && res.data) collect(res.data);
+
+      chatRefDocSelect.innerHTML = `<option value="">(全知识库智能检索)</option>` +
+        files.map(f => `<option value="${f.id}" ${f.path === currentPath ? 'selected' : ''}>📄 ${f.name} (${f.path})</option>`).join('');
+    } catch (e) {
+      console.warn('Failed to populate doc select:', e);
+    }
+  }
+
+  // 3. 动态加载会话列表
+  async function loadSessions() {
+    if (!chatSessionListContainer) return;
+    try {
+      const res = await (window.ChatApi ? window.ChatApi.getChatSessions() : KnowledgeApi.getAiHistory());
+      if (res && res.data && Array.isArray(res.data)) {
+        chatSessionListContainer.innerHTML = res.data.map(s => `
+          <div class="chat-session-item ${s.id === activeChatSessionId ? 'active' : ''}" data-id="${s.id}">
+            <span class="chat-session-title" title="${s.title}">${s.title || '无标题会话'}</span>
+            <button class="chat-session-del-btn" title="删除会话" data-del="${s.id}">✕</button>
+          </div>
+        `).join('');
+
+        chatSessionListContainer.querySelectorAll('.chat-session-item').forEach(item => {
+          item.onclick = (e) => {
+            if (e.target.classList.contains('chat-session-del-btn')) return;
+            selectSession(item.getAttribute('data-id'));
+          };
+        });
+
+        chatSessionListContainer.querySelectorAll('.chat-session-del-btn').forEach(btn => {
+          btn.onclick = async (e) => {
+            e.stopPropagation();
+            const sid = btn.getAttribute('data-del');
+            if (confirm('确定要删除这条对话记录吗？')) {
+              await (window.ChatApi ? window.ChatApi.deleteChatSession(sid) : Promise.resolve());
+              if (activeChatSessionId === sid) {
+                resetChatMessages();
+              }
+              await loadSessions();
+            }
+          };
+        });
+      }
+    } catch (err) {
+      console.warn('加载会话列表失败:', err);
+    }
+  }
+
+  // 4. 重置/新建对话
+  function resetChatMessages() {
+    activeChatSessionId = null;
+    if (chatSessionListContainer) {
+      chatSessionListContainer.querySelectorAll('.chat-session-item').forEach(i => i.classList.remove('active'));
+    }
+    if (chatMessagesContainer) {
+      chatMessagesContainer.innerHTML = `
+        <div class="chat-welcome-notice">
+          <div class="notice-icon">🤖</div>
+          <div class="notice-text">
+            <strong>欢迎使用全平台 AI 知识库对话引擎</strong>
+            <p>基于私有 Markdown、PDF 文献与代码的智能问答与多轮对话。回答中引用的资料用 <code>[[文件名]]</code> 标注，点击来源胶囊可直接定位打开对应文档。</p>
+          </div>
+        </div>
+      `;
+    }
+  }
+
+  if (btnNewChatSession) {
+    btnNewChatSession.onclick = resetChatMessages;
+  }
+
+  // 5. 选中并加载单条会话历史
+  async function selectSession(sessionId) {
+    activeChatSessionId = sessionId;
+    if (chatSessionListContainer) {
+      chatSessionListContainer.querySelectorAll('.chat-session-item').forEach(i => {
+        i.classList.toggle('active', i.getAttribute('data-id') === sessionId);
+      });
+    }
+
+    try {
+      const res = await (window.ChatApi ? window.ChatApi.getSessionDetail(sessionId) : Promise.resolve({ data: null }));
+      if (res && res.data && chatMessagesContainer) {
+        chatMessagesContainer.innerHTML = '';
+        const messages = res.data.messages || [];
+        for (const msg of messages) {
+          appendMessageBubble(msg.role, msg.content, msg.sources);
+        }
+        scrollChatToBottom();
+      }
+    } catch (err) {
+      showToast('加载历史会话失败: ' + err.message, 'error');
+    }
+  }
+
+  // 辅助渲染消息气泡
+  function appendMessageBubble(role, content, sources = []) {
+    if (!chatMessagesContainer) return null;
+    const row = document.createElement('div');
+    row.className = `chat-message-row ${role}`;
+
+    const bubble = document.createElement('div');
+    bubble.className = 'chat-message-bubble';
+
+    if (role === 'user') {
+      bubble.textContent = content;
+    } else {
+      bubble.innerHTML = window.marked ? window.marked.parse(content || '') : content;
+    }
+    row.appendChild(bubble);
+
+    // 渲染来源引用胶囊标签
+    if (role === 'assistant' && sources && sources.length > 0) {
+      const sourcesRow = document.createElement('div');
+      sourcesRow.className = 'chat-sources-row';
+      sourcesRow.innerHTML = `<span class="sources-label">📚 参考来源:</span>` +
+        sources.map(s => `<span class="source-ref-pill" data-path="${s.path}" title="${s.snippet || s.path}">📄 ${s.name}</span>`).join('');
+      row.appendChild(sourcesRow);
+
+      sourcesRow.querySelectorAll('.source-ref-pill').forEach(pill => {
+        pill.onclick = () => {
+          const docPath = pill.getAttribute('data-path');
+          if (docPath) {
+            closeModal('aiBridgeModal');
+            if (typeof loadFile === 'function') {
+              loadFile(docPath);
+            }
+          }
+        };
+      });
+    }
+
+    chatMessagesContainer.appendChild(row);
+    scrollChatToBottom();
+    return bubble;
+  }
+
+  function scrollChatToBottom() {
+    if (chatMessagesContainer) {
+      chatMessagesContainer.scrollTop = chatMessagesContainer.scrollHeight;
+    }
+  }
+
+  // 6. 执行流式提问
+  async function sendMessage(customPrompt) {
+    const rawText = customPrompt || (chatInputMessage ? chatInputMessage.value.trim() : '');
+    if (!rawText || isChatGenerating) return;
+
+    if (chatInputMessage) chatInputMessage.value = '';
+
+    // 渲染用户提问气泡
+    appendMessageBubble('user', rawText);
+
+    // 创建 Assistant 占位气泡
+    const assistantRow = document.createElement('div');
+    assistantRow.className = 'chat-message-row assistant';
+    const assistantBubble = document.createElement('div');
+    assistantBubble.className = 'chat-message-bubble';
+    assistantBubble.innerHTML = `<span class="ai-typing-cursor"></span>`;
+    assistantRow.appendChild(assistantBubble);
+    chatMessagesContainer.appendChild(assistantRow);
+    scrollChatToBottom();
+
+    // 切换按钮状态
+    isChatGenerating = true;
+    if (btnSendChatMessage) btnSendChatMessage.style.display = 'none';
+    if (btnStopChatStream) btnStopChatStream.style.display = 'inline-flex';
+
+    chatAbortController = new AbortController();
+    let accumulatedText = '';
+    let currentSources = [];
+
+    const selectedFileId = chatRefDocSelect ? chatRefDocSelect.value : '';
+    const enableRag = toggleRagSearch ? toggleRagSearch.checked : true;
+
+    try {
+      await (window.ChatApi ? window.ChatApi.streamChat : KnowledgeApi.streamChat)(
+        {
+          sessionId: activeChatSessionId || undefined,
+          message: rawText,
+          referencedFileIds: selectedFileId ? [selectedFileId] : undefined,
+          enableRag
+        },
+        {
+          onMeta: (meta) => {
+            activeChatSessionId = meta.sessionId;
+            currentSources = meta.sources || [];
+            // 更新会话列表选中状态
+            loadSessions();
+          },
+          onDelta: (delta) => {
+            accumulatedText += delta;
+            if (window.marked) {
+              assistantBubble.innerHTML = window.marked.parse(accumulatedText) + `<span class="ai-typing-cursor"></span>`;
+            } else {
+              assistantBubble.textContent = accumulatedText;
+            }
+            scrollChatToBottom();
+          },
+          onDone: (full) => {
+            if (window.marked) {
+              assistantBubble.innerHTML = window.marked.parse(full || accumulatedText);
+            } else {
+              assistantBubble.textContent = full || accumulatedText;
+            }
+
+            // 渲染来源胶囊
+            if (currentSources.length > 0) {
+              const sourcesRow = document.createElement('div');
+              sourcesRow.className = 'chat-sources-row';
+              sourcesRow.innerHTML = `<span class="sources-label">📚 参考来源:</span>` +
+                currentSources.map(s => `<span class="source-ref-pill" data-path="${s.path}" title="${s.snippet || s.path}">📄 ${s.name}</span>`).join('');
+              assistantRow.appendChild(sourcesRow);
+
+              sourcesRow.querySelectorAll('.source-ref-pill').forEach(pill => {
+                pill.onclick = () => {
+                  const docPath = pill.getAttribute('data-path');
+                  if (docPath) {
+                    closeModal('aiBridgeModal');
+                    if (typeof loadFile === 'function') loadFile(docPath);
+                  }
+                };
+              });
+            }
+            scrollChatToBottom();
+            loadSessions();
+          },
+          onError: (err) => {
+            assistantBubble.innerHTML = `<span style="color: #ef4444;">⚠️ 生成中断或异常: ${err.message}</span>`;
+            scrollChatToBottom();
+          }
+        },
+        chatAbortController.signal
+      );
+    } catch (err) {
+      if (!chatAbortController.signal.aborted) {
+        assistantBubble.innerHTML = `<span style="color: #ef4444;">⚠️ 发生异常: ${err.message}</span>`;
+      }
+    } finally {
+      isChatGenerating = false;
+      if (btnSendChatMessage) btnSendChatMessage.style.display = 'inline-flex';
+      if (btnStopChatStream) btnStopChatStream.style.display = 'none';
+      setTimeout(() => chatInputMessage?.focus(), 50);
+    }
+  }
+
+  if (btnSendChatMessage) {
+    btnSendChatMessage.onclick = () => sendMessage();
+  }
+
+  if (btnStopChatStream) {
+    btnStopChatStream.onclick = () => {
+      if (chatAbortController) {
+        chatAbortController.abort();
+      }
+    };
+  }
+
+  if (chatInputMessage) {
+    chatInputMessage.onkeydown = (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        sendMessage();
+      }
+    };
+  }
+
+  // 快捷 Prompt 芯片
+  if (chatQuickChips) {
+    chatQuickChips.querySelectorAll('.chip-item').forEach(chip => {
+      chip.onclick = () => {
+        const p = chip.getAttribute('data-prompt');
+        if (p) sendMessage(p);
+      };
+    });
+  }
+
+  // 暴露模态框刷新触发钩子
+  window.refreshChatModalState = () => {
+    populateDocSelect();
+    loadSessions();
+    switchTab('tabChat');
+  };
+
+  // 7. 预设 Prompt 芯片与上下文复制 (Tab 1)
   async function loadPromptChips() {
     const wrapper = document.getElementById('aiPromptChipsWrapper');
     if (!wrapper) return;
@@ -1450,28 +1800,6 @@ function setupAiBridge() {
 
   loadPromptChips();
 
-  if (tabPackage && tabWriteback) {
-    tabPackage.onclick = () => {
-      tabPackage.classList.add('active');
-      tabWriteback.classList.remove('active');
-      if (tabPackageContent) tabPackageContent.style.display = 'block';
-      if (tabWritebackContent) tabWritebackContent.style.display = 'none';
-      if (btnCopyAiContext) btnCopyAiContext.style.display = 'inline-block';
-      if (btnSaveAiDraft) btnSaveAiDraft.style.display = 'none';
-      if (btnOverwriteCurrent) btnOverwriteCurrent.style.display = 'none';
-    };
-
-    tabWriteback.onclick = () => {
-      tabWriteback.classList.add('active');
-      tabPackage.classList.remove('active');
-      if (tabPackageContent) tabPackageContent.style.display = 'none';
-      if (tabWritebackContent) tabWritebackContent.style.display = 'block';
-      if (btnCopyAiContext) btnCopyAiContext.style.display = 'none';
-      if (btnSaveAiDraft) btnSaveAiDraft.style.display = 'inline-block';
-      if (btnOverwriteCurrent) btnOverwriteCurrent.style.display = 'inline-block';
-    };
-  }
-
   if (btnCopyAiContext) {
     btnCopyAiContext.onclick = async () => {
       try {
@@ -1480,7 +1808,6 @@ function setupAiBridge() {
         btnCopyAiContext.disabled = true;
         btnCopyAiContext.textContent = '打包中...';
 
-        // Phase 08: Unified KnowledgeApi context packaging
         const res = await KnowledgeApi.packageAiContext([currentPath], userPrompt);
         btnCopyAiContext.disabled = false;
         btnCopyAiContext.textContent = '📋 打包并复制上下文';
@@ -1500,6 +1827,7 @@ function setupAiBridge() {
     };
   }
 
+  // 8. 回写与草稿 (Tab 2)
   async function handleWriteback(mode) {
     const respArea = document.getElementById('aiResponseText');
     const content = respArea ? respArea.value.trim() : '';
